@@ -9,8 +9,8 @@ Respond to the requesting user in their language.
 ## Scope and authorization
 
 - Preserve user changes. Inspect status/diff before edits and stage only the
-  files belonging to the assigned task. This bootstrap authorizes governance,
-  integration and task creation, not implementation of the feature backlog.
+  files belonging to the assigned task. The operator has authorized implementation
+  of scheduled project tasks; unscheduled backlog remains planning inventory.
 - Work only on the active issue's deliverable. Assigned `backlog` issues are
   planning inventory; do not implement them or promote them to `todo` yourself.
   A ready implementation issue is `todo`/`in_progress` with prerequisites met.
@@ -25,6 +25,22 @@ Respond to the requesting user in their language.
   documentation addresses in tests. Credential-bearing exports are explicit.
 - Do not read or mutate sibling project runtime, profiles, queues or graphs.
   Oriol can supply an input path; the checker must not import its runtime.
+
+## Project-local Git authorization
+
+The operator authorizes local Git writes for this project and all its current
+and future assigned tasks: focused branch creation/switching, explicit-path
+staging and local commits after review and required checks. This is standing
+authorization; do not ask again or wait for a human-provided commit hash.
+Preserve existing changes, use one active writer and follow CONTRIBUTING.md.
+
+Paperclip's dedicated Codex agent selects `--profile aioproxy-project`. The
+ignored profile under `.local/paperclip/codex/` extends the workspace sandbox
+with an exact write grant for this checkout's `.git`; `.git/config`,
+`.git/hooks` and default protected instructions/configuration remain read-only.
+Sandbox bypass remains disabled. Do not extend the grant to other repositories
+or Git directories; a different execution workspace requires operator setup.
+Remote delivery and the other restricted actions above keep their own scope.
 
 ## Discovery and checks
 
