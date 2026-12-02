@@ -12,22 +12,64 @@ Create a Python 3.12 virtual environment and install dependencies with `uv`:
 
 ```bash
 uv venv --python 3.12
-uv sync
+uv sync --locked
 uv run python --version
+uv run aioproxy --help
 ```
 
 To recreate the local virtual environment:
 
 ```bash
 uv venv --clear --python 3.12
-uv sync
+uv sync --locked
 ```
 
 Alternatively, install from `requirements.txt` in an existing Python 3.12 environment:
 
 ```bash
 python -m pip install -r requirements.txt
+python -m pip install --no-deps .
 ```
+
+The installable package is `aioproxycheck` under `src/`. The console command
+`aioproxy` and `python -m aioproxycheck` accept the same arguments as
+`check_proxies.py`; for example,
+`uv run aioproxy my_proxies.txt --no-resolve-location`.
+`aioproxy --version` reads installed package metadata.
+All three legacy scripts remain supported from the source checkout and route
+to shared package implementations. There is no `aioproxy_check` package name
+collision. Importing package modules or requesting help performs no checks and
+does not configure logging or create output files.
+
+### Measurement contracts
+
+`aioproxycheck` exports frozen typed `ProxySpec`, `RunConfig`, `Probe`, `Attempt`,
+`Observation` and `RunSummary` records. Their `to_dict()`/`to_json()` methods
+write tagged `record_type` and `schema_version: 1` records; matching
+`from_dict()`/`from_json()` methods reject unsupported schemas, unknown fields,
+missing required fields, malformed values and inconsistent attempt totals.
+These are the shared foundation for later transport and journal work; the
+legacy text/JSON report formats have not become schema-v1 journals.
+
+`ProxySpec.from_url(private_url)` derives a stable opaque `proxy_id` from the
+canonical connection URL and stores only gateway/protocol/DNS fields. Private
+URLs remain caller-owned. Different authenticated assignments retain distinct
+identities; these deterministic IDs are pseudonyms, not a credential vault.
+Gateway addresses, observed egress IPs and provider-declared inventory have
+separate meanings. Public endpoint fields accept HTTP(S) origins only; private
+paths, queries and authentication stay outside these records. An optional
+opaque `endpoint_id` distinguishes private target configurations.
+
+Wall timestamps are timezone-aware UTC and serialize with `Z`. Monotonic
+elapsed seconds are nonnegative and independent of wall-clock adjustments.
+Optional historical timestamps, durations, outcomes and transport settings
+remain `None`/JSON `null` when unknown, including after deserialization; no
+engine, DNS or protocol defaults are invented. An `Attempt` represents an
+actual request, a `Probe` represents a logical check and an `Observation`
+contains a canonical IPv4/IPv6 egress value. `RunSummary` counts logical probes,
+actual attempts, successful/failed/unknown outcomes and unique observed IPs
+separately. None of these counts establishes independent assignments or a
+complete provider pool.
 
 ## Usage
 
