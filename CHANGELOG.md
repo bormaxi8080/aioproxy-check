@@ -10,6 +10,11 @@
 - Dedicated Paperclip project/agent registration and verification documentation.
 - Standing project-local Git delivery authorization and a scoped Paperclip Codex permission profile.
 
+### Changed
+
+- All assigned project tasks implement and commit directly on local main with
+  one active writer; this replaces the earlier focused-branch workflow.
+
 ### Fixed
 
 - Proxy URL normalization is idempotent, preserves decoded percent-encoded

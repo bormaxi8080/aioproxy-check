@@ -22,6 +22,15 @@ authorization also enforce project boundaries.
 
 ## Local Git delivery
 
+All current and future assigned project tasks implement and commit directly on
+local `main`. Verify the active branch before edits/commits, use one writer and
+keep focused per-task commits. Do not create task branches/worktrees. The
+operator paused the agent and fast-forwarded all feature-branch commits into
+main without rewriting their hashes; the old branch is historical. Unexpected
+branch changes require stopping writes and reporting the actual checkout state.
+This supersedes earlier focused-branch instructions. Remote delivery retains its
+separate authorization requirements.
+
 The operator grants standing local Git write authorization for all assigned
 aioproxy-check tasks. The adapter selects `--profile aioproxy-project`, layered
 from ignored `.local/paperclip/codex/aioproxy-project.config.toml`. The named

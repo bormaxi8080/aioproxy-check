@@ -5,10 +5,13 @@ Read `AGENTS.md` and `VERSIONING.md`. The implementation roadmap is in
 
 ## Git and GitHub workflow
 
-Use a focused branch such as `fix/aio-2-parser` or `feat/aio-5-history` for
-implementation. A serialized local workspace has one active writer; do not switch
-branches underneath another run. Read-only verification may inspect `main`.
-Do not overwrite, stash, reset or amend user work to obtain a clean tree.
+Implement and commit directly on local `main` for every assigned project task,
+as explicitly directed by the operator. Verify `git branch --show-current` is
+`main` before editing and committing. Keep one active writer and focused per-task
+commits. Do not create task branches/worktrees or resume the historical feature
+branch. If another branch is unexpectedly active, stop writes and report its
+state. Do not overwrite, stash, reset or amend user work to obtain a clean tree.
+This policy supersedes the earlier focused-branch workflow.
 
 Use Conventional Commit subjects: `fix(parser): ...`, `feat(history): ...`,
 `docs(workflow): ...`, `test(analysis): ...`, `ci: ...` or `chore: ...`.
