@@ -147,6 +147,10 @@ def main():
         return 0
     if sys.argv[1:2] == ["discover"]:
         return discovery_main(sys.argv[2:])
+    if sys.argv[1:2] == ["report"]:
+        from .reports import main as report
+
+        return report(sys.argv[2:])
     from .legacy_check import main as check
     from .utils import run_cli
 

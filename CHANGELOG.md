@@ -4,6 +4,13 @@
 
 ### Added
 
+- Offline `aioproxy report` exports canonical IPv4/IPv6 observed inventories,
+  inclusive exact ranges and exact CIDRs from validated journal prefixes.
+  Numeric ordering, observation/unique counts, UTC observation bounds and visible
+  incomplete-run evidence remain distinct from descriptive covering groups and
+  optional dated, source-fingerprinted declared inventories. Declaration overlap
+  counts use arithmetic without enumerating large allocations; neither covering
+  networks nor source claims prove empirical pool membership or completeness.
 - Discovery interruption/resume with durable pre-request identities, visible
   unknown outcomes, flushed cancellation evidence and SIGINT/SIGTERM handling.
   Strict pool/source/target/transport/schedule compatibility and a single-child
