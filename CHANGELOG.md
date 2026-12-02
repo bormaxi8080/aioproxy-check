@@ -4,6 +4,16 @@
 
 ### Added
 
+- Offline `aioproxy compare` and `compare_runs()` for arbitrary local journals:
+  exact union/intersection, all pairwise additions/not-observed-again, cumulative
+  discoveries, run membership counts and descriptive per-network counts. JSON
+  includes exact address/range/CIDR delta exports and partial-prefix evidence.
+  Strict mode rejects differing or incomplete experiment provenance; exploratory
+  mode distinguishes input gateway membership, credential/account, settings,
+  engine/software/schema differences from empirical sampling variation. Missing
+  observations never imply provider removal. Existing schema-v1 meanings remain
+  unchanged; application stays Unreleased pending the coordinated release boundary.
+
 - Offline `aioproxy report` exports canonical IPv4/IPv6 observed inventories,
   inclusive exact ranges and exact CIDRs from validated journal prefixes.
   Numeric ordering, observation/unique counts, UTC observation bounds and visible
