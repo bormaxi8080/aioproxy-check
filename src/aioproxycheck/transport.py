@@ -362,7 +362,8 @@ class Transport:
         self._counts["successful_attempts" if ip is not None else "failed_attempts"] += 1
         return result
 
-    async def probe(self, probe: Probe, endpoints: tuple[Endpoint, ...], *, strategy: str = "alternate"):
+    async def probe(self, probe: Probe, endpoints: tuple[Endpoint, ...], *, strategy: str = "alternate",
+                    before_attempt=None):
         _require(self._session is not None and not self._closed)
         _require(type(probe) is Probe and probe.proxy_id == self.proxy.proxy_id)
         _require(type(endpoints) is tuple and len(endpoints) > 0
@@ -379,6 +380,10 @@ class Transport:
             for retry in range(self.settings.retries + 1):
                 if retry:
                     await asyncio.sleep(self.settings.retry_backoff)
+                # Scheduler-owned global limits apply immediately before every
+                # engine call, including retries and secondary endpoints.
+                if before_attempt is not None and not await before_attempt():
+                    return
                 number += 1
                 result = await self._request(probe, endpoint, number, retry)
                 yield result
