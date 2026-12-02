@@ -6,7 +6,7 @@ environment routing, redirects or implicit engine retries are used.
 """
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from importlib.metadata import version
 import ipaddress
@@ -363,7 +363,7 @@ class Transport:
         return result
 
     async def probe(self, probe: Probe, endpoints: tuple[Endpoint, ...], *, strategy: str = "alternate",
-                    before_attempt=None):
+                    before_attempt=None, on_start=None):
         _require(self._session is not None and not self._closed)
         _require(type(probe) is Probe and probe.proxy_id == self.proxy.proxy_id)
         _require(type(endpoints) is tuple and len(endpoints) > 0
@@ -385,7 +385,26 @@ class Transport:
                 if before_attempt is not None and not await before_attempt():
                     return
                 number += 1
-                result = await self._request(probe, endpoint, number, retry)
+                identity = "attempt-" + uuid4().hex
+                if on_start is not None:
+                    intent = Attempt(
+                        run_id=probe.run_id, probe_id=probe.probe_id, attempt_id=identity,
+                        proxy_id=self.proxy.proxy_id, endpoint=endpoint.origin, endpoint_id=endpoint.endpoint_id,
+                        attempt_number=number, started_at=datetime.now(timezone.utc),
+                        engine="aiohttp", engine_version=aiohttp.__version__,
+                        protocol=self.proxy.protocol, dns_mode=self.proxy.dns_mode,
+                        ip_family=self.settings.ip_family, connection_policy=self.settings.connection_policy)
+                    # Once admitted, the durable intent is conservatively charged
+                    # even if cancellation/crash prevents the actual socket call.
+                    await on_start(intent, retry)
+                def identify(result):
+                    return replace(result, attempt=replace(result.attempt, attempt_id=identity),
+                                   observation=replace(result.observation, attempt_id=identity)
+                                   if result.observation else None)
+                try:
+                    result = identify(await self._request(probe, endpoint, number, retry))
+                except TransportCancelledError as error:
+                    raise TransportCancelledError(identify(error.result)) from None
                 yield result
                 if result.attempt.error_stage in ("configuration", "proxy_auth", "tls"):
                     return

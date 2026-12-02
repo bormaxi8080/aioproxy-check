@@ -7,10 +7,12 @@ def discovery_main(argv):
     import argparse
     import asyncio
     import json
+    import signal
+    from datetime import datetime, timezone
     from uuid import uuid4
 
     from .contracts import ContractError, RunConfig
-    from .history import HistoryError, RunHistory
+    from .history import HistoryError, RunHistory, inspect_resume
     from .runner import DiscoverySettings, discover, preview
     from .sources import SourceError, add_source_arguments, load_cli_pool
     from .transport import Endpoint, TransportSettings
@@ -50,10 +52,19 @@ def discovery_main(argv):
     parser.add_argument("--total-timeout", type=float, default=10)
     parser.add_argument("--max-response-bytes", type=int, default=65536)
     parser.add_argument("--history-root", default=".local/runs")
+    parser.add_argument("--resume", help="Continue an inactive run directory with identical inputs/settings")
     parser.add_argument("--plan", action="store_true", help="Preview local inputs/settings with no requests or output files")
     args = parser.parse_args(argv)
+    terminated = False
 
     async def run():
+        def terminate():
+            nonlocal terminated
+            if not terminated:
+                terminated = True
+                task.cancel()
+        task = asyncio.current_task()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, terminate)
         # Source downloads are a separate explicit workflow. Discovery's budget
         # covers every request it can initiate; preview never downloads input.
         if args.allow_source_url:
@@ -76,6 +87,14 @@ def discovery_main(argv):
         endpoints = tuple(Endpoint(url) for url in args.endpoint)
         loaded = await load_cli_pool(args)
         plan = preview(loaded, schedule, settings, endpoints, args.endpoint_strategy)
+        if args.resume:
+            state = inspect_resume(args.resume, loaded.snapshot, schedule, settings,
+                                   endpoints, args.endpoint_strategy)
+            plan["resume"] = state.to_dict()
+            plan["remaining_requests"] = max(0, schedule.max_requests - state.spent_requests)
+            plan["remaining_duration_seconds"] = (max(0, schedule.duration_seconds - (
+                datetime.now(timezone.utc) - state.origin_started_at).total_seconds())
+                if schedule.duration_seconds is not None else None)
         if args.plan or args.inspect_input:
             print(json.dumps(plan, sort_keys=True))
             return 0
@@ -83,10 +102,16 @@ def discovery_main(argv):
                            proxy_ids=tuple(p.proxy_id for p in loaded.snapshot.proxies),
                            endpoints=tuple(e.origin for e in endpoints),
                            concurrency=schedule.concurrency, max_requests=schedule.max_requests)
-        async with await RunHistory.create(args.history_root, config, loaded.snapshot,
+        if args.resume:
+            owner = await RunHistory.resume_from(args.resume, args.history_root, config, loaded.snapshot,
+                                                settings=settings, endpoints=endpoints,
+                                                endpoint_strategy=args.endpoint_strategy, discovery=schedule)
+        else:
+            owner = await RunHistory.create(args.history_root, config, loaded.snapshot,
                                            settings=settings, endpoints=endpoints,
                                            endpoint_strategy=args.endpoint_strategy,
-                                           discovery=schedule) as history:
+                                           discovery=schedule)
+        async with owner as history:
             result = await discover(loaded, schedule, settings, endpoints, history,
                                     strategy=args.endpoint_strategy)
             rebuilt = await history.close(stop_reason=result["stop_reason"])
@@ -105,6 +130,9 @@ def discovery_main(argv):
     except KeyboardInterrupt:
         print("Discovery interrupted.", file=sys.stderr)
         return 130
+    except asyncio.CancelledError:
+        print("Discovery interrupted.", file=sys.stderr)
+        return 143 if terminated else 130
     except Exception:
         print("Discovery execution failed; inspect private run history.", file=sys.stderr)
         return 1

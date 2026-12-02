@@ -143,7 +143,60 @@ journal and rebuilt summary retain `rounds`, `duration`, `max_requests` or
 counts, started/successful full sweeps and sampled/elapsed observation windows,
 with `independent_assignments: null` and
 `completeness: "observed_sample_only"`. Preview and normal artifacts omit private
-proxy credentials and echo URL paths/queries. Validated resume is separate work.
+proxy credentials and echo URL paths/queries.
+
+### Interruption and resume
+
+SIGINT exits 130 and SIGTERM exits 143 after cancelling the current work and
+draining accepted journal writes. Cancellation admits no further retries or
+sweeps. Every discovery request first commits a `journal_intent` with its opaque
+attempt/probe identity, target, retry number and effective transport settings.
+Its `journal_attempt` resolves that same identity. A crash or cancellation can
+leave an unknown outcome; even a reservation cancelled before the socket call
+consumes the request budget conservatively. No exactly-once execution is claimed.
+
+Repeat the original command's complete inputs/options and add the interrupted
+run directory (private URLs and credentials must be supplied again):
+
+```bash
+aioproxy discover pool.txt --endpoint https://echo.example.com/ip \
+  --rounds 5 --max-requests 100 --resume .local/runs/run-EXAMPLE --plan
+# Remove --plan to claim the parent and create a new continuation run.
+```
+
+Resume rejects changed source locators/bytes, ordered pool entries, credentials/
+account references, labels, targets/strategy, schedule/budgets, DNS/protocol,
+family, connection policy, timeouts, retries and software/engine versions.
+Identical input reread timestamps may differ. Active writers, completed runs,
+corrupt journal records and old result-only journals are rejected. An incomplete
+last line can be recovered as an explicitly flagged prefix; original manifest,
+journal and observations remain unchanged. Read-only `--plan` checks compatibility
+and reports remaining requests/duration without claiming or creating files.
+
+The continuation manifest's tagged `resume` contract identifies and hashes its
+parent manifest/journal, carries cumulative spent requests (including unknowns),
+completed rounds/pilots and the original UTC start. Request limits apply across
+the entire chain. Timed duration includes downtime since that start, using UTC
+on resume and a monotonic deadline during execution; a wall clock before the
+original start is rejected. Resumption requires a trustworthy system clock.
+Completed sweeps are retained; a partial sweep is reissued with new logical
+probe and attempt IDs and its own bounded per-endpoint retries. Repeated requests
+remain auditable across the linked runs. No-growth evidence starts afresh and
+the first timed continuation sweep covers the entire pool.
+
+Each summary counts its own run's observations; discovery stdout's
+`actual_attempts` includes cumulative reservations, while `prior_attempts`
+identifies the inherited portion. Per-entry/window counters describe the current
+continuation. The interrupted parent and its unknowns remain visible even if
+the child completes. Keep all linked run directories for later analysis.
+
+A POSIX advisory journal lock rejects an active writer. An exclusive
+`resume-claim.json` in the parent identifies its single continuation and prevents
+spending a parent's remaining budget twice. If a process/storage failure occurs
+after claiming but before child creation, the claim remains and automatic retry
+is refused: inspect the claim's child ID and surviving artifacts before any
+operator recovery. Normal continuation resumes the child, never its claimed
+parent. Copying/editing artifacts or removing claims bypasses this local guard.
 
 ### Pool inputs and provenance
 
@@ -307,7 +360,7 @@ containing `manifest.json`, `observations.jsonl`, `summary.json` and `run.log`.
 Supply a fresh opaque run ID (for example `"run-" + uuid4().hex`); an existing
 run directory is rejected without changing any previous files. This API is
 available to package callers; the legacy CLI retains its documented output
-files. Discovery scheduling and validated resume are separate roadmap tasks.
+files. The discovery CLI uses the interruption/resume contract documented above.
 
 ```python
 from uuid import uuid4
@@ -370,7 +423,8 @@ also supported. Cancellation during append/close drains owned writes before
 propagating. Persist `TransportCancelledError.result` when handling a cancelled
 in-flight request: its outcome remains unknown, never a successful/failed
 request or an independent IP assignment. Unknown attempts force interruption.
-No resume, reissue, tail truncation or repair occurs in this API.
+Resume/reissue is explicit through `RunHistory.resume_from`; it never truncates
+or repairs the parent. `inspect_resume` performs read-only validation.
 
 `rebuild_summary(run_directory)` reads the manifest and streams the journal,
 ignoring cached `summary.json`. It returns `RebuiltHistory(summary, issues,
@@ -389,6 +443,15 @@ On storage failure even interruption metadata may be unwritable; the error and
 surviving journal prefix remain the evidence. Durability assumes a filesystem
 that honors `fsync` and atomic replacement; no exactly-once network execution
 or recovery of unpersisted in-flight requests is claimed.
+
+Existing result-only schema-v1 journals retain their meaning and remain readable.
+New discovery manifests set `durable_intents: true` and introduce separate
+schema-v1 `journal_intent`/`journal_sweep` tags. Completed sweep records retain
+round/pilot progress. Old readers reject these tags and must be upgraded; old
+journals cannot be silently promoted to resumable journals because they lack
+durable evidence of in-flight requests. Manifest additions are optional and do
+not change existing settings fingerprints. Resume metadata has its own tagged
+contract, and the child's parent hashes preserve its provenance.
 
 ## Usage
 

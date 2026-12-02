@@ -86,13 +86,15 @@ def preview(pool, schedule, settings, endpoints, strategy="alternate"):
 
 
 class _Admission:
-    def __init__(self, schedule, clock):
+    def __init__(self, schedule, clock, resume=None):
         self.schedule, self.clock = schedule, clock
         self.started = clock.monotonic()
-        self.deadline = (self.started + schedule.duration_seconds
+        elapsed = (datetime.now(timezone.utc) - resume.origin_started_at).total_seconds() if resume else 0
+        _require(elapsed >= 0)
+        self.deadline = (self.started + max(0, schedule.duration_seconds - elapsed)
                          if schedule.duration_seconds is not None else math.inf)
         self.next_request = self.started
-        self.count = 0
+        self.count = resume.spent_requests if resume else 0
         self.reason = None
         self.lock = asyncio.Lock()
 
@@ -133,11 +135,14 @@ Duplicate inputs remain distinct scheduling entries, with shared public IDs.
 """
     plan = preview(pool, schedule, settings, endpoints, strategy)
     clock = clock or SystemClock()
-    admission = _Admission(schedule, clock)
+    resume = getattr(history.manifest, "resume", None)
+    admission = _Admission(schedule, clock, resume)
     counts = [0] * len(pool.routing_urls)
     seen = set()
     full_windows = set()
     full_sweeps = successful_full_sweeps = quiet = rounds = pilot_sweeps = sentinel_sweeps = 0
+    if resume:
+        rounds, pilot_sweeps = resume.completed_rounds, resume.completed_pilots
     next_full = next_tick = admission.started
     last_full_size = 0
     transports = {}
@@ -160,7 +165,8 @@ Duplicate inputs remain distinct scheduling entries, with shared public IDs.
                               endpoint_id=endpoints[0].endpoint_id,
                               scheduled_at=datetime.now(timezone.utc))
                 iterator = transport.probe(probe, endpoints, strategy=strategy,
-                                           before_attempt=admission.acquire)
+                                           before_attempt=admission.acquire,
+                                           on_start=getattr(history, "start_attempt", None))
                 iterators.append((index, iterator))
 
             async def advance(index, iterator):
@@ -197,9 +203,11 @@ Duplicate inputs remain distinct scheduling entries, with shared public IDs.
                     await iterator.aclose()
             # Failures/partial sweeps cannot establish a quiet observation window.
             complete = len(observed) == len(indices)
+            if hasattr(history, "finish_sweep") and not admission.stopped():
+                await history.finish_sweep(kind)
             return complete, started
 
-        for _ in range(schedule.pilot_rounds):
+        for _ in range(pilot_sweeps, schedule.pilot_rounds):
             if admission.stopped():
                 break
             await sweep(range(len(counts)), "pilot")
@@ -255,6 +263,7 @@ Duplicate inputs remain distinct scheduling entries, with shared public IDs.
             await clock.sleep(max(0, min(due, admission.deadline) - now))
 
     return dict(stop_reason=admission.reason, actual_attempts=admission.count,
+                prior_attempts=resume.spent_requests if resume else 0,
                 full_sweeps_started=full_sweeps, successful_full_sweeps=successful_full_sweeps,
                 full_observation_windows=len(full_windows),
                 elapsed_observation_windows=int((clock.monotonic() - admission.started) / plan["window_seconds"]),

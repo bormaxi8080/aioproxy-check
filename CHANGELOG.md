@@ -4,6 +4,14 @@
 
 ### Added
 
+- Discovery interruption/resume with durable pre-request identities, visible
+  unknown outcomes, flushed cancellation evidence and SIGINT/SIGTERM handling.
+  Strict pool/source/target/transport/schedule compatibility and a single-child
+  claim preserve original journals and link continuation manifests by hashes.
+  Cumulative request budgets include uncertain attempts; completed sweep progress
+  survives, partial sweeps use new identities, and timed budgets include downtime.
+  Read-only resume preview and explicit truncated-tail recovery never repair the
+  parent. Legacy result-only journals remain readable and cannot be resumed.
 - Bounded `aioproxy discover` repeat/timed profiles with local/stdin input,
   request-free plan preview, explicit rounds/duration/interval/concurrency/RPS
   and actual-request limits shared across pilots, retries and echo endpoints.
@@ -24,7 +32,7 @@
   missing-terminal, truncated-tail, corruption and unconfirmed-write evidence.
   Cached summaries are rebuildable. No credentials, secret-bearing URLs or
   external error text enter history artifacts; legacy report formats remain
-  separate and validated resume remains planned.
+  separate.
 - Generic local-path/stdin and explicitly scoped read-only HTTP(S) pool inputs,
   private JSON source configuration and public `--inspect-input` snapshots.
   Source/line membership and cross-source duplicate diagnostics preserve order;
