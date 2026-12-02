@@ -1,0 +1,4 @@
+{"row":1,"iteration":1,"endpoint":"https://echo.example.com/ip","gateway":"proxy.example.com:8080","time_utc":"2026-01-01T00:00:00+00:00","duration":0.25,"curl_code":0,"http_status":"200","ip":"192.0.2.0","error":null}
+{"row":1,"iteration":2,"endpoint":"https://echo.example.com/ip","gateway":"proxy.example.com:8080","time_utc":"2026-01-01T00:00:01+00:00","duration":2.5,"curl_code":28,"http_status":"000","ip":null,"error":"Synthetic timeout"}
+{"row":2,"iteration":1,"endpoint":"https://echo.example.com/ip","gateway":"other.example.com:8080","time_utc":null,"duration":null,"curl_code":0,"http_status":"200","ip":"2001:0db8::1","error":null}
+{"row":2,"iteration":2,"endpoint":"https://echo.example.com/ip","gateway":"other.example.com:8080","time_utc":"2026-01-01T00:00:02Z","duration":0.1,"curl_code":0,"http_status":"200","ip":"2001:db8::1","error":null}

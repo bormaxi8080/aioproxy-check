@@ -1,6 +1,7 @@
 """Read-only inventory reports derived from validated journal prefixes."""
 
 from pathlib import Path
+import json
 
 from .analysis import DeclaredInventory, InventoryBuilder, declared_coverage
 from .contracts import _require
@@ -14,6 +15,15 @@ def inventory_report(run_directory, *, declarations=(), ipv4_prefix=24, ipv6_pre
     make network requests. A continuation reports only its own journal; parent
     evidence must be supplied explicitly to future multi-run comparisons.
     """
+    try:
+        kind = json.loads((Path(run_directory) / "manifest.json").read_text(encoding="utf-8")).get("record_type")
+    except (OSError, ValueError, AttributeError, UnicodeError):
+        raise HistoryError("Cannot read inventory provenance.") from None
+    if kind == "legacy_curl_manifest":
+        from .legacy_import import legacy_report
+
+        _require(not declarations)
+        return legacy_report(run_directory, ipv4_prefix=ipv4_prefix, ipv6_prefix=ipv6_prefix)
     builder = InventoryBuilder()
     rebuilt = rebuild_summary(run_directory, observation_sink=builder.add)
     try:

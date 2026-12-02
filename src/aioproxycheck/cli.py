@@ -155,6 +155,10 @@ def main():
         from .comparison import main as compare
 
         return compare(sys.argv[2:])
+    if sys.argv[1:2] == ["import-curl"]:
+        from .legacy_import import main as import_curl
+
+        return import_curl(sys.argv[2:])
     from .legacy_check import main as check
     from .utils import run_cli
 

@@ -4,6 +4,15 @@
 
 ### Added
 
+- Offline `aioproxy import-curl` streams historical JSONL into exclusive,
+  independently validated legacy artifacts with original/journal SHA-256 hashes.
+  Curl outcomes, row/iteration, UTC evidence and exact observed sets remain
+  available through report/compare; absent protocol, versions, settings,
+  logical-probe grouping and completion stay explicitly unknown. Private source
+  paths, gateway/endpoint secrets and external errors are omitted or hashed.
+  Synthetic regression fixtures and a caller-path offline historical acceptance
+  procedure preserve originals without making private journals a CI dependency.
+
 - Offline `aioproxy compare` and `compare_runs()` for arbitrary local journals:
   exact union/intersection, all pairwise additions/not-observed-again, cumulative
   discoveries, run membership counts and descriptive per-network counts. JSON
