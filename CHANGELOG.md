@@ -4,6 +4,15 @@
 
 ### Added
 
+- Shared proxy-only HTTP/HTTPS/SOCKS4/SOCKS5 transport API with explicit local
+  versus remote DNS, gateway/local-target IP-family policy, immutable fresh or
+  reused connections, connect/read/total timeouts and bounded response bodies.
+- Incremental schema-v1 attempt/observation results, classified retry policy,
+  separate logical/request/retry counts and credential-safe cancellation
+  evidence. Explicit alternate/verification endpoint strategies retain valid
+  differing egress IPs; metadata records effective transport/dependency settings.
+  Hidden GET retries, redirects, environment routing and decompression are
+  disabled. Loopback protocol/TLS acceptance covers routing and accounting.
 - Installable `src/aioproxycheck` package, `aioproxy` console command and
   `python -m aioproxycheck` entry point, with shared legacy implementations.
 - Frozen, validated schema-v1 proxy/config/probe/attempt/observation/summary

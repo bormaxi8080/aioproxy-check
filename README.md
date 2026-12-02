@@ -71,6 +71,80 @@ actual attempts, successful/failed/unknown outcomes and unique observed IPs
 separately. None of these counts establishes independent assignments or a
 complete provider pool.
 
+### Shared transport API
+
+`aioproxycheck.transport` provides `Transport`, immutable `TransportSettings`,
+private `Endpoint` routing and `AttemptResult`. This package API supplies the
+new measurement pipeline; legacy CLI checks still use their existing transport
+until the scheduled runner integration. It makes no requests on import.
+
+Create one `Transport(private_proxy_url, settings)` per proxy and use it as an
+async context manager. Pass a schema-v1 `Probe` and a nonempty tuple of
+`Endpoint(private_target_url)` objects to `transport.probe(...)`. The probe's
+proxy ID and first endpoint origin must match the transport/endpoint tuple.
+Each yielded result contains an `Attempt`, an optional `Observation`, a
+`retryable` flag and the endpoint-local `retry_number` (zero for the first
+request). Persist each result before requesting the next one. Closing the
+iterator stops further requests; the caller owns scheduling and budgets.
+
+- Supported routes: HTTP/HTTPS proxies and SOCKS4/SOCKS5. `socks5` resolves
+  target names locally; `socks5h` passes names to SOCKS5 for remote resolution.
+  HTTP/HTTPS target DNS belongs to the proxy. There is no direct fallback,
+  environment proxy selection, cookie state, redirect following or hidden GET
+  retry. TLS verifies certificates and hostnames, including CONNECT tunnels.
+- `ip_family` is `auto`, `ipv4` or `ipv6`. It selects gateway sockets and local
+  SOCKS target DNS. For proxy/remote DNS, target family remains proxy-selected;
+  this limitation is explicit in `target_family_policy` metadata. Literal
+  gateways/local targets incompatible with the family are rejected. SOCKS4
+  targets are IPv4. Observed egress family is separate evidence, not inferred
+  from the gateway family. The SOCKS adapter selects one resolved gateway
+  address per attempt; `auto` does not promise multi-address failover.
+- `connection_policy` defaults to `fresh` (connection closed after a request).
+  Choose `reuse` explicitly for checks that allow pooling. Settings cannot be
+  changed through the public API while a session is active. Fresh connections
+  do not prove independent egress assignments under time rotation.
+- Defaults: connect 5 s, read inactivity 5 s, total 10 s per attempt, 65,536
+  response bytes, one additional retry per endpoint and 0.2 s fixed backoff.
+  Connect covers connection queue/setup; total bounds the whole engine call,
+  not a multi-endpoint logical probe. Body reading is capped incrementally,
+  requests advertise identity encoding and automatic decompression is disabled.
+  Plain IP and JSON `ip`/`origin`/`query` values must contain one valid IP.
+- `strategy="alternate"` tries endpoints in order until a valid IP; failures
+  can advance to the next endpoint after eligible retries. `strategy="verify"`
+  visits every endpoint and retains all valid IPs, even when services return
+  different addresses under request rotation. Matching addresses may provide
+  corroboration, but verification does not require equality. Authentication,
+  configuration and TLS errors stop the probe. Transient connection/DNS/read/
+  timeout errors and HTTP 408/425/429/500/502/503/504 are retryable; invalid
+  responses, redirects and other HTTP errors are not retried at that endpoint.
+- `transport.counts` separates logical probes, actual request attempts, retries,
+  successful/failed and unknown outcomes. A request attempt includes failed
+  connection setup; protocol setup such as SOCKS authentication and HTTP
+  CONNECT is part of that attempt. Another endpoint's first call is an attempt,
+  not a retry. Cancellation propagates as `TransportCancelledError` (an
+  `asyncio.CancelledError`) with a safe `.result` recording an unknown outcome;
+  no further requests start. The caller must persist that evidence.
+
+`transport.metadata(endpoints=targets, strategy=...)` returns effective engine
+and dependency versions, HTTP version, proxy protocol/scheme, DNS, family,
+connection policy, timeouts, byte limits, retry and routing policies, endpoint
+origins and opaque target IDs. Attempts carry their own effective transport
+identity, UTC start time and monotonic duration. Target paths/queries, proxy
+credentials, response bodies and external exception messages are omitted from
+public records and representations. Private URLs remain caller-owned.
+Journal persistence belongs to the scheduled history task. App version remains
+`0.1.0` with these additions under Unreleased until the release boundary;
+existing schema-v1 records are unchanged.
+
+The implementation uses pinned aiohttp/aiohttp-socks/python-socks adapters for
+retry control, DNS and socket integration. Re-run transport acceptance when
+upgrading those dependencies. Offline tests use loopback HTTP/SOCKS servers;
+TLS tests generate ephemeral certificates with `openssl` and skip explicitly
+if that executable is unavailable. No curl engine is enabled: future optional
+curl compatibility must use a separate engine/version/protocol identity,
+request accounting and TLS/DNS/connection settings, with its own offline
+acceptance. Historical missing curl settings remain unknown.
+
 ## Usage
 
 Proxy list files are loaded from the `proxy/` directory. For example, this command reads `proxy/my_proxies.txt`:
