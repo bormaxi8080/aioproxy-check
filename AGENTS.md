@@ -29,10 +29,14 @@ Respond to the requesting user in their language.
 ## Project-local Git authorization
 
 The operator authorizes local Git writes for this project and all its current
-and future assigned tasks: focused branch creation/switching, explicit-path
-staging and local commits after review and required checks. This is standing
+and future assigned tasks: implement and commit directly on local `main`,
+using explicit-path staging after review and required checks. This is standing
 authorization; do not ask again or wait for a human-provided commit hash.
 Preserve existing changes, use one active writer and follow CONTRIBUTING.md.
+Verify the active branch is `main` before edits and commits. Do not create task
+branches/worktrees or return to the historical feature branch. If another branch
+is unexpectedly active, stop writes and report it rather than switching or
+discarding changes. This rule supersedes earlier focused-branch guidance.
 
 Paperclip's dedicated Codex agent selects `--profile aioproxy-project`. The
 ignored profile under `.local/paperclip/codex/` extends the workspace sandbox
