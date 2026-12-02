@@ -587,7 +587,59 @@ Tune concurrency and transient error retries:
 uv run python check_proxies.py my_proxies.txt --max-concurrency 200 --retries 1 --retry-backoff 0.2
 ```
 
-Geolocation is enabled by default. Disable it when country codes are not needed:
+### Optional geolocation after measurement
+
+`discover`, `report` and `compare` never call a geo API. Enrich a journal
+explicitly after its measurement has finished:
+
+```bash
+aioproxy enrich .local/runs/run-example --geo-cache-file geo_ip_cache.json \
+  --geo-max-concurrency 20 --geo-rps 5 --geo-retries 3 \
+  --geo-cache-ttl 2592000 --geo-negative-ttl 60
+```
+
+This command makes optional HTTPS requests to `ipwho.is` for canonical unique
+IPv4/IPv6 egress addresses from the journal's validated prefix. It prints a
+schema-v1 `geo_report` with countries (`N/A` on lookup failure), lookup/cache
+failure counts and journal issues. It does not change the journal, manifest,
+proxy success or request accounting. Interrupted history stays visibly partial.
+Geo requests have their own concurrency/RPS/retry limits and a five-second
+per-attempt timeout; they are outside the completed discovery's request budget.
+All retries consume the geo rate limit. HTTP 429/5xx and transient errors can be
+retried; numeric Retry-After delays are capped at 60 seconds. TLS verification
+is enabled, environment proxies are ignored and redirects are disabled.
+
+The shared `GeoEnricher` API deduplicates concurrent lookups by canonical IP;
+`enrich(iterable)` bounds worker tasks independently of the proxy pool size.
+Both legacy checker scripts also enrich only after **all** proxy iterations.
+The detailed checker still includes countries in its final file; per-iteration
+logs show the egress immediately. The simple checker prints an `IP: ... (CC)`
+list after all iterations instead of inline countries on each result. Geo API
+failures leave successful proxy results intact. Slow geo can delay final
+country output, but cannot delay another scheduled proxy sweep.
+
+The cache is now a schema-v1 `geo_cache` JSON snapshot containing positive
+`entries` (`ip`, `country`, UTC `looked_up_at`) and separate transient `negative`
+entries (`ip`, UTC `looked_up_at`). Positive TTL defaults to 30 days; transient
+negative TTL defaults to 60 seconds. A zero TTL disables reuse for that class.
+A failed refresh preserves the old positive entry and its original timestamp,
+returns `N/A`, and can briefly suppress retries using the negative TTL. Future
+or missing timestamps are stale. No provider error text is persisted.
+
+Legacy IP-to-country dictionaries and concatenated/append-only JSON records
+are read without manual conversion. Their lookup age remains unknown until
+refreshed; old `N/A` values do not become permanent negatives. A successful
+update atomically migrates all valid old entries into the new snapshot,
+preserving unknown timestamps for entries not refreshed. Each completed lookup
+saves a flushed snapshot via an atomic replacement, so interruption retains
+completed updates or the preceding valid snapshot. Use one writer per cache
+file. Truncated, invalid or unknown-schema files report issues, retain the
+readable prefix in memory and are never silently overwritten; select a new
+cache path or repair the file explicitly. Cache write failures are reported
+separately and do not invalidate an egress observation. The simple legacy
+checker uses only an in-memory cache.
+
+Geolocation is enabled by default in legacy checkers. Disable it when country codes are not needed:
 
 ```bash
 uv run python check_proxies.py my_proxies.txt --no-resolve-location
@@ -629,7 +681,9 @@ uv run python check_proxies.py my_proxies.txt \
 - `--geo-retries`: additional retry attempts for geolocation requests. Default: `3`.
 - `--geo-retry-backoff`: base geolocation retry delay in seconds. Default: `1.0`.
 - `--geo-rps`: geolocation requests per second; `0` disables throttling. Default: `5.0`.
-- `--geo-cache-file`: append-only geolocation cache file. Default: `geo_ip_cache.json`.
+- `--geo-cache-file`: atomic schema-v1 geolocation cache file. Default: `geo_ip_cache.json`.
+- `--geo-cache-ttl`: positive cache TTL in seconds. Default: `2592000` (30 days).
+- `--geo-negative-ttl`: transient negative cache TTL in seconds. Default: `60`; `0` disables reuse.
 - `--check-domains`: after the main proxy check, test working proxies against `N` random domains or `all` domains from the domains file.
 - `--domains-file`: JSON file for domain checks. Default: `domains.json`.
 - `--domain-results-file`: JSON Lines output for domain check results. Default: `domain_check_results.jsonl`.
@@ -694,7 +748,7 @@ in the returned proxy list. The legacy `load_proxy_file()` return value remains
 - `ok_proxies.txt`: public identities of working proxies only (not reusable connection URLs).
 - `bad_proxies.txt`: proxies that never succeeded, with fail count, last error, and last check time.
 - `actions.log`: detailed run log.
-- `geo_ip_cache.json`: append-only IP-to-country cache when geolocation is enabled.
+- `geo_ip_cache.json`: timestamped atomic IP-to-country/negative cache when geolocation is enabled.
 - `domain_check_results.jsonl`: one JSON object per proxy/domain check when `--check-domains` is used.
 
 ## CLI safety and exit status
@@ -740,16 +794,13 @@ Check URL: https://api.myip.com
 Concurrency=200, retries=1, retry_backoff=0.2s
 Geo settings: concurrency=20, retries=3, retry_backoff=1.0s, rps=5.0, cache=geo_ip_cache.json
 Skipped 1 non-proxy lines (headers/comments/empty).
-Loaded 0 geo cache entries.
 Iteration 1: 100%|##########| 4/4 [00:02<00:00,  1.80it/s]
-Resolving geolocation for 2 new IPs (rate=5.00 req/s, est ~0.0 min)
-Geo lookup: 100%|##########| 2/2 [00:01<00:00,  1.53it/s]
-OK: proxy-0123456789abcdef http://proxy-a.example:8080 -> IP: 203.0.113.10 (US)
-OK: proxy-123456789abcdef0 socks5://proxy-b.example:1080 -> IP: 198.51.100.25 (DE)
+OK: proxy-0123456789abcdef http://proxy-a.example:8080 -> IP: 203.0.113.10
+OK: proxy-123456789abcdef0 socks5://proxy-b.example:1080 -> IP: 198.51.100.25
 BAD: proxy-23456789abcdef01 http://proxy-c.example:3128 -> TimeoutError
 BAD: proxy-3456789abcdef012 http://proxy-d.example:8080 -> ClientResponseError
 Iteration 1 summary: OK: 2 (50%) / BAD: 2 (50%)
-Appended 2 geo cache entries to geo_ip_cache.json
+Geo enrichment: lookup_failures=0, cache_issues=0, cache_write_failures=0
 ==================================================
 FINAL SUMMARY for 1 iterations:
 Total checks: 4

@@ -155,6 +155,10 @@ def main():
         from .comparison import main as compare
 
         return compare(sys.argv[2:])
+    if sys.argv[1:2] == ["enrich"]:
+        from .geo import main as enrich
+
+        return enrich(sys.argv[2:])
     if sys.argv[1:2] == ["import-curl"]:
         from .legacy_import import main as import_curl
 

@@ -4,6 +4,16 @@
 
 ### Added
 
+- Optional post-measurement `aioproxy enrich RUN` and shared deduplicated geo
+  service with independent concurrency, request pacing, retry limits and bounded
+  workers. Both legacy checkers defer geo until all proxy sweeps finish; provider
+  failures never change successful egress observations.
+- Schema-v1 timestamped geo cache snapshots with configurable positive and
+  transient negative TTLs, atomic incremental persistence and compatibility
+  migration from legacy dictionary/concatenated JSON. Unknown legacy ages stay
+  unknown; failed refreshes retain previous positive evidence. Invalid/truncated
+  caches are reported and protected from implicit replacement.
+
 - Offline `aioproxy import-curl` streams historical JSONL into exclusive,
   independently validated legacy artifacts with original/journal SHA-256 hashes.
   Curl outcomes, row/iteration, UTC evidence and exact observed sets remain
