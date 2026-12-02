@@ -4,6 +4,11 @@
 
 ### Added
 
+- Installable `src/aioproxycheck` package, `aioproxy` console command and
+  `python -m aioproxycheck` entry point, with shared legacy implementations.
+- Frozen, validated schema-v1 proxy/config/probe/attempt/observation/summary
+  contracts with credential-safe identities, canonical egress addresses,
+  UTC timestamps, separate elapsed durations and explicit historical unknowns.
 - Repository contribution, versioning, agent-scope and measurement rules.
 - Detailed modernization roadmap and machine-readable dependency backlog.
 - Project-scoped skills for measurement development, release work and Paperclip.
