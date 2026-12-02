@@ -1,0 +1,9 @@
+.local/
+runs/
+proxy/
+.venv/
+.uv-cache/
+proxy_list.txt
+*proxies*.txt
+*.jsonl
+geo_ip_cache.json

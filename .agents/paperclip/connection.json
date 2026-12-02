@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "api_url": "http://127.0.0.1:3100/api",
+  "company_id": "12bf2f11-1b08-49a5-ba91-39c024f49884",
+  "company_name": "aioproxy-check",
+  "issue_prefix": "AIO",
+  "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+  "project_name": "aioproxy-check",
+  "workspace_id": "da64e67c-659f-49d4-8041-884377f72dbe",
+  "agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+  "agent_name": "aioproxy-codex",
+  "workspace_root": "../..",
+  "local_codex_home": "../../.local/paperclip/codex",
+  "local_cbm_cache": "../../.local/paperclip/codebase-memory/cache",
+  "local_cbm_runtime": "/private/tmp/apc-cbm-12bf2f11",
+  "cbm_allowed_root": "../..",
+  "graph_project": "Volumes-Transcend-workspace-projects-tools-aioproxy-check",
+  "timer_enabled": false,
+  "max_concurrent_runs": 1,
+  "sandbox_bypass": false,
+  "smoke_issue": "AIO-1",
+  "smoke_run_id": "497378fb-46ab-448c-9217-6d40259c48c7"
+}

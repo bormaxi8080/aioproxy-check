@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+  "agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+  "smoke_issue": {
+    "id": "1e04aae4-2260-4012-a68e-d726a4a05b19",
+    "identifier": "AIO-1",
+    "status": "done",
+    "run_id": "497378fb-46ab-448c-9217-6d40259c48c7",
+    "evidence_comment_id": "81ea1086-336c-4072-8cda-c0d9a5241bdb"
+  },
+  "tasks": [
+    {
+      "id": "35bda7fa-4161-4002-b55b-94bf6f1a6b94",
+      "identifier": "AIO-2",
+      "title": "AP-01: Make proxy parsing canonical and replace credential-like fixtures",
+      "task_key": "AP-01",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.1.1",
+      "blocked_by_issue_ids": [
+        "1e04aae4-2260-4012-a68e-d726a4a05b19"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-1"
+      ],
+      "plan_revision_id": "66aab5ad-a9a9-4cb5-a39b-8b8569dfc51c",
+      "verified": true
+    },
+    {
+      "id": "c7ad845c-b099-4ea5-8c39-3a409bed9bee",
+      "identifier": "AIO-3",
+      "title": "AP-02: Make CLI imports harmless and redact credentials in diagnostics",
+      "task_key": "AP-02",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.1.1",
+      "blocked_by_issue_ids": [
+        "1e04aae4-2260-4012-a68e-d726a4a05b19"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-1"
+      ],
+      "plan_revision_id": "f43395c3-da51-4309-b51f-99dc72ec81ea",
+      "verified": true
+    },
+    {
+      "id": "3ff69974-fef0-42ac-ac0b-1edc6eb4a1bc",
+      "identifier": "AIO-4",
+      "title": "AP-03: Extract a reusable package and define versioned measurement contracts",
+      "task_key": "AP-03",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.2.0",
+      "blocked_by_issue_ids": [
+        "35bda7fa-4161-4002-b55b-94bf6f1a6b94",
+        "c7ad845c-b099-4ea5-8c39-3a409bed9bee"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-2",
+        "AIO-3"
+      ],
+      "plan_revision_id": "fc1b778a-bf88-4c18-a89c-40f83fe84d49",
+      "verified": true
+    },
+    {
+      "id": "4a018937-c667-4e94-9104-86d2e8300a8f",
+      "identifier": "AIO-5",
+      "title": "AP-04: Unify transports and record every actual network attempt",
+      "task_key": "AP-04",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.2.0",
+      "blocked_by_issue_ids": [
+        "3ff69974-fef0-42ac-ac0b-1edc6eb4a1bc"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-4"
+      ],
+      "plan_revision_id": "895adb7b-9a5b-46bf-b983-cb364c4e7446",
+      "verified": true
+    },
+    {
+      "id": "947b4a3b-e9ac-428e-9201-68982c30f3ce",
+      "identifier": "AIO-6",
+      "title": "AP-05: Add append-only run history and durable incremental output",
+      "task_key": "AP-05",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.2.0",
+      "blocked_by_issue_ids": [
+        "4a018937-c667-4e94-9104-86d2e8300a8f",
+        "c95300cd-16de-418e-933f-f3d5dfa28654"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-5",
+        "AIO-7"
+      ],
+      "plan_revision_id": "6d8d5477-02b8-4a0e-9b01-4a4fea7a56de",
+      "verified": true
+    },
+    {
+      "id": "c95300cd-16de-418e-933f-f3d5dfa28654",
+      "identifier": "AIO-7",
+      "title": "AP-06: Introduce generic pool inputs, identity and provenance snapshots",
+      "task_key": "AP-06",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.2.0",
+      "blocked_by_issue_ids": [
+        "3ff69974-fef0-42ac-ac0b-1edc6eb4a1bc"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-4"
+      ],
+      "plan_revision_id": "99af1c92-36d9-4933-af3b-e1899c3a1a90",
+      "verified": true
+    },
+    {
+      "id": "5916bc5e-2412-4827-9f34-6766254a9b4a",
+      "identifier": "AIO-8",
+      "title": "AP-07: Implement repeat and timed discovery with explicit budgets",
+      "task_key": "AP-07",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.3.0",
+      "blocked_by_issue_ids": [
+        "947b4a3b-e9ac-428e-9201-68982c30f3ce"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-6"
+      ],
+      "plan_revision_id": "30492b8d-f0ef-4996-9503-7f74846e4ac4",
+      "verified": true
+    },
+    {
+      "id": "d1c984bf-f9bf-4fd7-abce-021593601e7d",
+      "identifier": "AIO-9",
+      "title": "AP-08: Support interruption and validated resume without hiding duplicate attempts",
+      "task_key": "AP-08",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.3.0",
+      "blocked_by_issue_ids": [
+        "5916bc5e-2412-4827-9f34-6766254a9b4a"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-8"
+      ],
+      "plan_revision_id": "9e0052e3-655f-4e71-8e6c-4802aed7cdc8",
+      "verified": true
+    },
+    {
+      "id": "6c5b937a-639c-4eba-9053-dea2b3c44893",
+      "identifier": "AIO-10",
+      "title": "AP-09: Generate exact IP/CIDR inventories and separate covering networks",
+      "task_key": "AP-09",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.4.0",
+      "blocked_by_issue_ids": [
+        "947b4a3b-e9ac-428e-9201-68982c30f3ce"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-6"
+      ],
+      "plan_revision_id": "c8fd6e90-6264-42cc-bd52-4f7bd1a28ca0",
+      "verified": true
+    },
+    {
+      "id": "b7595f34-0518-4e18-be05-a4b9ae19b4c2",
+      "identifier": "AIO-11",
+      "title": "AP-10: Compare multiple runs and explain compatibility and missing observations",
+      "task_key": "AP-10",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.4.0",
+      "blocked_by_issue_ids": [
+        "6c5b937a-639c-4eba-9053-dea2b3c44893"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-10"
+      ],
+      "plan_revision_id": "f9a60935-36bc-4a46-b1f7-27c6092adb28",
+      "verified": true
+    },
+    {
+      "id": "d40fc1cd-cd8a-477d-822a-fc9a238c3014",
+      "identifier": "AIO-12",
+      "title": "AP-11: Import the three historical curl journals with explicit unknown metadata",
+      "task_key": "AP-11",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.4.0",
+      "blocked_by_issue_ids": [
+        "b7595f34-0518-4e18-be05-a4b9ae19b4c2"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-11"
+      ],
+      "plan_revision_id": "8110ce6a-42d7-4bf5-9ab4-5d0efc6ca7f7",
+      "verified": true
+    },
+    {
+      "id": "a779beb8-632b-4e0f-8b25-f40795d3a097",
+      "identifier": "AIO-13",
+      "title": "AP-12: Decouple geolocation enrichment and add cache freshness",
+      "task_key": "AP-12",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.5.0",
+      "blocked_by_issue_ids": [
+        "947b4a3b-e9ac-428e-9201-68982c30f3ce"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-6"
+      ],
+      "plan_revision_id": "f482e2cb-dc31-4037-bc58-af87a8a20821",
+      "verified": true
+    },
+    {
+      "id": "d7c2ce55-fdfb-4ca0-bf09-874760fa4f13",
+      "identifier": "AIO-14",
+      "title": "AP-13: Stream domain diagnostics with explicit reachability and HTTP criteria",
+      "task_key": "AP-13",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.5.0",
+      "blocked_by_issue_ids": [
+        "947b4a3b-e9ac-428e-9201-68982c30f3ce"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-6"
+      ],
+      "plan_revision_id": "4554dd46-aa38-4132-8de8-e6016512045c",
+      "verified": true
+    },
+    {
+      "id": "4f537c59-d52b-43de-a8f3-455dcc2bed9a",
+      "identifier": "AIO-15",
+      "title": "AP-14: Complete CI, release checks, documentation and offline end-to-end acceptance",
+      "task_key": "AP-14",
+      "project_id": "6b8b9f9f-6c65-42c0-9559-d80029d1cc63",
+      "assignee_agent_id": "36f57d3b-3af6-48fe-bbf4-4262e08695d4",
+      "status": "backlog",
+      "target_version": "0.5.0",
+      "blocked_by_issue_ids": [
+        "d1c984bf-f9bf-4fd7-abce-021593601e7d",
+        "d40fc1cd-cd8a-477d-822a-fc9a238c3014",
+        "a779beb8-632b-4e0f-8b25-f40795d3a097",
+        "d7c2ce55-fdfb-4ca0-bf09-874760fa4f13"
+      ],
+      "blocked_by_identifiers": [
+        "AIO-9",
+        "AIO-12",
+        "AIO-13",
+        "AIO-14"
+      ],
+      "plan_revision_id": "a85fb6ff-b4bb-439c-ae67-ad1898eb165a",
+      "verified": true
+    }
+  ]
+}

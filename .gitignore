@@ -17,3 +17,9 @@ geo_ip_cache.json
 __pycache__
 proxy/
 .uv-cache/
+
+# Local agent state and private measurement artifacts
+.local/
+runs/
+.codebase-memory/
+domain_check_results.jsonl

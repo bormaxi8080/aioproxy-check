@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "project": "aioproxy-check",
+  "state": "planned",
+  "source_version": "0.1.0",
+  "created_on": "2026-12-02",
+  "execution_policy": "Assigned backlog is planning only. Activate bounded issues by moving them to todo; respect real dependencies.",
+  "tasks": [
+    {
+      "key": "AP-01",
+      "title": "Make proxy parsing canonical and replace credential-like fixtures",
+      "target_version": "0.1.1",
+      "depends_on": [],
+      "scope": [
+        "proxy_parser.py",
+        "tests/test_proxy_parser.py"
+      ],
+      "deliverables": [
+        "Idempotent URL normalization with structured parse diagnostics and input line numbers.",
+        "Validation of schemes, ports, IPv4/IPv6 hosts and credentials; explicit protocol/DNS representation.",
+        "Synthetic example.com and documentation-address fixtures; explicit duplicate-input accounting."
+      ],
+      "acceptance": [
+        "Normalizing a supported URL twice gives the same canonical value.",
+        "Already percent-encoded credentials retain their decoded meaning; delimiters inside credentials are handled.",
+        "Invalid ports and unsupported input are distinguished from comments and network failures.",
+        "SOCKS5 remote DNS is represented intentionally; input order/duplicates are reported without silently changing pool semantics.",
+        "Existing documented formats remain compatible or have a documented migration."
+      ],
+      "validation": [
+        "Offline parser regression tests, idempotence cases, IPv6 and special-character cases.",
+        "Confirm no real credentials appear in new fixtures or test output."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-02",
+      "title": "Make CLI imports harmless and redact credentials in diagnostics",
+      "target_version": "0.1.1",
+      "depends_on": [],
+      "scope": [
+        "check_proxies.py",
+        "utils.py",
+        "aioproxy_check.py",
+        "aioproxy_check_forwarded.py",
+        "tests/"
+      ],
+      "deliverables": [
+        "Logging setup occurs only at an explicit CLI run boundary.",
+        "Redacted public proxy identity in diagnostics; credential-bearing export is an explicit separate operation.",
+        "Documented nonzero exit behavior for invalid configuration and startup failure, with compatibility notes."
+      ],
+      "acceptance": [
+        "Importing modules and requesting help do not create or truncate actions.log or run checks.",
+        "A synthetic password never appears in logs, exceptions, normal reports or JSON output.",
+        "CLI execution is guarded in all entry scripts; legacy invocation examples remain supported.",
+        "Input/configuration failure cannot be reported as a successful completed measurement."
+      ],
+      "validation": [
+        "Subprocess/import smoke tests in temporary directories.",
+        "Offline credential-redaction and exit-code contract tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-03",
+      "title": "Extract a reusable package and define versioned measurement contracts",
+      "target_version": "0.2.0",
+      "depends_on": [
+        "AP-01",
+        "AP-02"
+      ],
+      "scope": [
+        "pyproject.toml",
+        "src/aioproxycheck/",
+        "legacy entry scripts",
+        "tests/"
+      ],
+      "deliverables": [
+        "Installable src/aioproxycheck package and aioproxy CLI entry point.",
+        "Typed ProxySpec, RunConfig, Probe, Attempt, Observation and RunSummary contracts.",
+        "Schema-versioned serialized records and stable opaque proxy identifiers; no raw credentials in public records."
+      ],
+      "acceptance": [
+        "Old scripts route to shared code without a module/package name collision.",
+        "Importing the package has no filesystem or network side effects.",
+        "UTC wall timestamps and monotonic durations have separate purposes.",
+        "Contract validation rejects malformed records and distinguishes optional/unknown historical fields."
+      ],
+      "validation": [
+        "Locked-environment install/import and console-entry tests.",
+        "Model serialization/validation and legacy CLI compatibility tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-04",
+      "title": "Unify transports and record every actual network attempt",
+      "target_version": "0.2.0",
+      "depends_on": [
+        "AP-03"
+      ],
+      "scope": [
+        "src/aioproxycheck/transport.py",
+        "transport tests"
+      ],
+      "deliverables": [
+        "Shared HTTP/HTTPS/SOCKS4/SOCKS5 transport with explicit DNS and IP-family policy.",
+        "Configurable connect/read/total timeouts, response-size limits and fresh/reused connection policy.",
+        "Structured error stages and separate logical probes, retries and actual request counts."
+      ],
+      "acceptance": [
+        "No direct-network fallback occurs after a proxy failure; environment proxy behavior is explicit.",
+        "SOCKS5 remote/local DNS and socks5h input reach the intended transport.",
+        "Fresh-connection discovery is testable; reuse for other modes cannot silently alter a run.",
+        "Retryable errors are classified; auth/configuration failures are not blindly retried.",
+        "Multiple IP services have explicit alternate/verification strategies; different valid IPs under request rotation are retained.",
+        "Transport/version/protocol settings are written to metadata; optional curl compatibility is specified separately."
+      ],
+      "validation": [
+        "Local fake HTTP/SOCKS services and deterministic timeout/error tests.",
+        "Retry accounting, no-fallback, DNS routing and response-size tests; no public probes in CI."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-05",
+      "title": "Add append-only run history and durable incremental output",
+      "target_version": "0.2.0",
+      "depends_on": [
+        "AP-04",
+        "AP-06"
+      ],
+      "scope": [
+        "src/aioproxycheck/history.py",
+        "measurement schemas",
+        "history tests"
+      ],
+      "deliverables": [
+        "Unique run directory containing manifest.json, observations.jsonl and derived summary.",
+        "Single-writer append-only attempt journal and explicit running/completed/interrupted disposition.",
+        "Manifest records normalized configuration, input/settings fingerprints, engine and schema versions."
+      ],
+      "acceptance": [
+        "A second run never overwrites a previous run or its logs.",
+        "Every completed attempt, including retries and failures, is durably representable.",
+        "Summary can be rebuilt from the journal; a truncated tail is reported rather than silently accepted as complete.",
+        "Credentials, API tokens and secret-bearing source URLs are absent from shared artifacts.",
+        "Bounded writer backpressure prevents unbounded in-memory result accumulation."
+      ],
+      "validation": [
+        "Rebuild/equivalence, cancellation, truncated-tail and writer-failure tests.",
+        "Synthetic secret scanning of all produced artifacts."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-06",
+      "title": "Introduce generic pool inputs, identity and provenance snapshots",
+      "target_version": "0.2.0",
+      "depends_on": [
+        "AP-03"
+      ],
+      "scope": [
+        "src/aioproxycheck/sources.py",
+        "input configuration",
+        "source tests"
+      ],
+      "deliverables": [
+        "Input from arbitrary local paths and stdin, with optional configured read-only URL sources.",
+        "Pool identifier, sanitized provenance, source membership mapping and duplicate diagnostics.",
+        "Canonical configuration supports provider/zone labels and credential references without task-specific behavior."
+      ],
+      "acceptance": [
+        "The utility does not import Oriol runtime or hard-code cl-005/Kuvalda.",
+        "Equivalent input ordering can be recognized while raw snapshot changes remain visible.",
+        "Pool membership, credential-account reference changes and sampling settings are distinguished for comparisons.",
+        "Source refresh never overwrites a caller-owned proxy list implicitly.",
+        "Live source access occurs only within the authorized run scope."
+      ],
+      "validation": [
+        "File/stdin, ordering, duplicates and secret-redaction tests.",
+        "Mocked source-change and download-failure tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-07",
+      "title": "Implement repeat and timed discovery with explicit budgets",
+      "target_version": "0.3.0",
+      "depends_on": [
+        "AP-05"
+      ],
+      "scope": [
+        "src/aioproxycheck/runner.py",
+        "CLI discovery options",
+        "scheduler tests"
+      ],
+      "deliverables": [
+        "Repeat and timed profiles with rounds/duration/interval/concurrency/RPS/max-request limits.",
+        "Per-proxy scheduling, optional sentinel checks and mandatory periodic full sweeps.",
+        "Plan preview and stop reason; minimum observation windows before optional no-growth stopping."
+      ],
+      "acceptance": [
+        "One hundred fresh connections are not described as one hundred independent IP assignments.",
+        "Time-based, connection-based and configured session behavior retain distinct semantics.",
+        "A sentinel group is an optimization and never the sole completeness criterion.",
+        "Request budgets include all endpoints, retries and pilot probes.",
+        "No-growth stopping cannot finish before configured minimum duration/full windows.",
+        "Interval and expected rotation period remain configuration; no built-in ten-minute provider rule."
+      ],
+      "validation": [
+        "Virtual-clock tests for ten-minute synthetic rotations and request-rotating pools.",
+        "Budget, fairness, full-sweep and endpoint-strategy tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-08",
+      "title": "Support interruption and validated resume without hiding duplicate attempts",
+      "target_version": "0.3.0",
+      "depends_on": [
+        "AP-07"
+      ],
+      "scope": [
+        "runner/history resume path",
+        "CLI resume contract",
+        "resume tests"
+      ],
+      "deliverables": [
+        "Graceful cancellation flushes completed observations and preserves interruption metadata.",
+        "Resume checks pool/configuration compatibility and accounts for remaining budgets.",
+        "In-flight unknown attempts are explicit; reissued requests receive auditable identities."
+      ],
+      "acceptance": [
+        "Resume never silently changes the pool, transport, DNS or IP-family semantics.",
+        "Completed observations are not lost; repeated requests are not advertised as exactly-once execution.",
+        "Interrupted and completed runs are distinguishable by offline report tools.",
+        "Cancellation does not start another sweep or exceed the configured retry budget."
+      ],
+      "validation": [
+        "Crash-point, signal/cancel, tail-recovery and budget-reconciliation tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-09",
+      "title": "Generate exact IP/CIDR inventories and separate covering networks",
+      "target_version": "0.4.0",
+      "depends_on": [
+        "AP-05"
+      ],
+      "scope": [
+        "src/aioproxycheck/analysis.py",
+        "src/aioproxycheck/reports.py",
+        "CIDR tests"
+      ],
+      "deliverables": [
+        "Canonical IPv4/IPv6 observed inventories, exact inclusive ranges and exact CIDRs.",
+        "Separate covering-network grouping and optional source-declared ranges with provenance.",
+        "Numeric address ordering and counts of observations versus unique addresses."
+      ],
+      "acceptance": [
+        "Expanding exact CIDRs yields exactly the observed IP set, with no additional or missing addresses.",
+        "IPv4/IPv6 are processed separately and equivalent textual IPv6 forms deduplicate.",
+        "Observed .0/.255 addresses are preserved; host-only iteration is not used to drop them.",
+        "A /24 grouping or ASN allocation is never labeled as proven pool membership.",
+        "Declared inventory coverage is separated from empirical sampling and dated/source-scoped."
+      ],
+      "validation": [
+        "Set-equivalence, boundary, disjoint-range, mixed-family and canonicalization tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-10",
+      "title": "Compare multiple runs and explain compatibility and missing observations",
+      "target_version": "0.4.0",
+      "depends_on": [
+        "AP-09"
+      ],
+      "scope": [
+        "analysis comparison module",
+        "compare CLI",
+        "comparison tests"
+      ],
+      "deliverables": [
+        "Pairwise intersection/additions/not-observed-again and arbitrary-run union/intersection/membership counts.",
+        "Per-network counts, cumulative discoveries and exact delta exports.",
+        "Comparison metadata identifies pool/settings/engine/schema differences and incomplete runs."
+      ],
+      "acceptance": [
+        "Not observed again is never automatically classified as removed from the provider pool.",
+        "Pool membership changes are distinguished from sampling variation.",
+        "Strict compatibility can reject mismatched experiments; exploratory comparison reports limitations.",
+        "All exported deltas reconcile with set identities and totals."
+      ],
+      "validation": [
+        "Synthetic two/three/N-run set identities, incompatibility and interrupted-run tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-11",
+      "title": "Import the three historical curl journals with explicit unknown metadata",
+      "target_version": "0.4.0",
+      "depends_on": [
+        "AP-10"
+      ],
+      "scope": [
+        "legacy observation importer",
+        "import validation",
+        "historical acceptance procedure"
+      ],
+      "deliverables": [
+        "Read-only adapter for row/iteration/endpoint/gateway/time_utc/duration/curl_code/http_status/ip/error records.",
+        "Import records original file hashes and known curl provenance without inventing absent settings.",
+        "Local acceptance against operator-supplied historical logs; synthetic fixtures in Git."
+      ],
+      "acceptance": [
+        "Original historical files remain unchanged.",
+        "The known run IP counts reproduce 618, 599 and 578.",
+        "Union of all three reproduces 639; intersection of all three reproduces 526.",
+        "Run three versus prior union reproduces exactly 3 new addresses.",
+        "Temporary original paths are not required at runtime or in public automated tests.",
+        "Historical network protocol/version fields not recorded by the old checker remain unknown."
+      ],
+      "validation": [
+        "Synthetic importer tests and a separately authorized offline acceptance using private local journals."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-12",
+      "title": "Decouple geolocation enrichment and add cache freshness",
+      "target_version": "0.5.0",
+      "depends_on": [
+        "AP-05"
+      ],
+      "scope": [
+        "src/aioproxycheck/geo.py",
+        "cache migration",
+        "geo tests"
+      ],
+      "deliverables": [
+        "Deduplicated IP enrichment with independent rate/concurrency controls.",
+        "Timestamped cache entries, configurable TTL and separate transient negative-cache policy.",
+        "Compatibility reader/migration for existing cache formats; discovery can run without geolocation."
+      ],
+      "acceptance": [
+        "Several proxies sharing one egress IP do not cause duplicate simultaneous country lookups.",
+        "Geo API failures do not turn a successful egress observation into proxy failure.",
+        "Slow enrichment does not control the timing of scheduled proxy sweeps.",
+        "Cache updates preserve valid prior entries on interruption."
+      ],
+      "validation": [
+        "Mocked rate-limit, shared-IP, TTL, negative-cache and migration tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-13",
+      "title": "Stream domain diagnostics with explicit reachability and HTTP criteria",
+      "target_version": "0.5.0",
+      "depends_on": [
+        "AP-05"
+      ],
+      "scope": [
+        "domain diagnostics",
+        "domain input parser",
+        "domain tests"
+      ],
+      "deliverables": [
+        "Normalize hostnames and full URLs while preserving intended scheme/path.",
+        "Separate connection/TLS reachability, HTTP status and expected-response evaluation.",
+        "Bounded generation of proxy/domain pairs and incremental journal output."
+      ],
+      "acceptance": [
+        "403/407/429 are not silently reported as successful content access.",
+        "https:// input never becomes https://https:// input.",
+        "A large Cartesian product is not preallocated in memory.",
+        "Optional random selection records its seed and selected targets for reproducibility.",
+        "Domain failures remain separate from egress-IP service failures."
+      ],
+      "validation": [
+        "Local/mock endpoint status, URL normalization, streaming-memory and interruption tests."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    },
+    {
+      "key": "AP-14",
+      "title": "Complete CI, release checks, documentation and offline end-to-end acceptance",
+      "target_version": "0.5.0",
+      "depends_on": [
+        "AP-08",
+        "AP-11",
+        "AP-12",
+        "AP-13"
+      ],
+      "scope": [
+        ".github/workflows/",
+        "scripts/",
+        "README.md",
+        "CHANGELOG.md",
+        "packaging and release docs"
+      ],
+      "deliverables": [
+        "Locked Python 3.12+ install and offline test workflow for pull requests.",
+        "Version consistency, distribution/install/CLI smoke and credential-safe artifact checks.",
+        "User documentation for check/discover/compare/report and migration from legacy commands."
+      ],
+      "acceptance": [
+        "Offline end-to-end covers two IP services, synthetic rotations, interruption, resume and three-run comparison.",
+        "CI never contacts public proxies, provider APIs or geolocation services.",
+        "Release readiness records migration notes, test evidence and exact commit.",
+        "Publication/tag/push/merge occurs only when authorized by the current delivery task; this issue alone does not publish."
+      ],
+      "validation": [
+        "Clean locked install, complete offline suite, built distribution install and CLI smoke.",
+        "Document actual supported interpreter/dependency versions; do not silently refresh unrelated dependencies."
+      ],
+      "owner": "aioproxy-codex",
+      "initial_status": "backlog"
+    }
+  ]
+}
