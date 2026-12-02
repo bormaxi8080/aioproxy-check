@@ -8,7 +8,7 @@ from pathlib import Path
 
 import aiohttp
 
-from .proxy_parser import load_proxy_file
+from .sources import add_source_arguments, load_cli_pool
 from .utils import (DEFAULT_CHECK_URL, ConfigurationError, SafeArgumentParser,
                    get_ssl_context, get_starship, public_url, run_cli, validate_check_url)
 
@@ -21,9 +21,9 @@ TIMEOUT = 5
 def parse_args():
     """Parse CLI args."""
     parser = SafeArgumentParser(
-        description="Check proxies from proxy/<file_name>.",
+        description="Check proxies from files, stdin or configured sources.",
     )
-    parser.add_argument("proxy_file_name", help="Proxy list file name inside proxy/ folder")
+    add_source_arguments(parser)
     parser.add_argument(
         "--proxy-type",
         "-t",
@@ -68,20 +68,20 @@ async def main():
     total_bads = 0
     ip_location_cache = {}
 
-    proxy_file_path = PROXY_DIR / Path(args.proxy_file_name).name
-
-    try:
-        proxy_list, skipped_lines = load_proxy_file(proxy_file_path, args.proxy_type)
-    except (OSError, UnicodeError):
-        raise ConfigurationError("Cannot read proxy input file.") from None
-    if not proxy_list:
-        raise ConfigurationError("Proxy list is empty.")
+    pool = await load_cli_pool(args, legacy_directory=PROXY_DIR)
+    if args.inspect_input:
+        print(pool.snapshot.to_json())
+        return
+    proxy_list = list(pool.routing_urls)
+    skipped_lines = pool.snapshot.skipped_count
     get_ssl_context()
 
-    print(f"Loaded {len(proxy_list)} proxies from {proxy_file_path} (proxy_type={args.proxy_type})")
+    print(f"Loaded {len(proxy_list)} proxies from pool {pool.snapshot.pool_id} (proxy_type={args.proxy_type})")
     print(f"Check URL: {public_url(args.check_url)}")
     if skipped_lines:
         print(f"Skipped {skipped_lines} non-proxy lines (headers/comments/empty).")
+    if pool.snapshot.duplicate_count:
+        print(f"Retained {pool.snapshot.duplicate_count} duplicate proxy entries.")
 
     for iteration in range(1, args.iterations + 1):
         tasks = [get_starship(proxy, check_url=args.check_url) for proxy in proxy_list]

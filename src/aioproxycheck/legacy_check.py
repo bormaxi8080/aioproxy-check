@@ -15,7 +15,8 @@ import aiohttp
 from colorama import Fore, Style, init as colorama_init
 from tqdm import tqdm
 
-from .proxy_parser import load_domains, load_proxy_file, normalize_proxy, select_domains
+from .proxy_parser import load_domains, normalize_proxy, select_domains
+from .sources import add_source_arguments, load_cli_pool
 from .utils import (ConfigurationError, SafeArgumentParser, format_error, get_ssl_context,
                    public_proxy, public_url, run_cli, validate_check_url)
 
@@ -92,9 +93,9 @@ def configure_logging():
 def parse_args():
     """Parse CLI args."""
     parser = SafeArgumentParser(
-        description="Asynchronously check proxy list from proxy/<file_name>.",
+        description="Asynchronously check proxy inputs from files, stdin or configured sources.",
     )
-    parser.add_argument("proxy_file_name", help="Proxy list file name inside proxy/ folder")
+    add_source_arguments(parser)
     parser.add_argument(
         "--proxy-type",
         "-t",
@@ -752,13 +753,19 @@ async def main():
         if (isinstance(value, float) and not math.isfinite(value)) or value < minimum:
             raise ConfigurationError(f"{name.replace('_', '-')} must be finite and >= {minimum}.")
     validate_check_url(args.check_url)
-    proxy_file = PROXY_DIR / Path(args.proxy_file_name).name
-    try:
-        proxy_list, skipped_lines = load_proxy_file(proxy_file, args.proxy_type)
-    except (OSError, UnicodeError):
-        raise ConfigurationError("Cannot read proxy input file.") from None
-    if not proxy_list:
-        raise ConfigurationError("Proxy list is empty.")
+    output_paths = [LOG_FILE, OK_PROXIES_FILE, OK_PROXIES_WITH_IP_FILE, BAD_PROXIES_FILE]
+    if args.check_domains is not None:
+        output_paths.append(args.domain_results_file)
+    if args.resolve_location:
+        output_paths.append(args.geo_cache_file)
+    if args.export_credentials:
+        output_paths.append(args.export_credentials)
+    pool = await load_cli_pool(args, legacy_directory=PROXY_DIR, output_paths=output_paths)
+    if args.inspect_input:
+        print(pool.snapshot.to_json())
+        return
+    proxy_list = list(pool.routing_urls)
+    skipped_lines = pool.snapshot.skipped_count
     if ProxyConnector is None and any(proxy.startswith("socks") for proxy in proxy_list):
         raise ConfigurationError("SOCKS proxy support requires aiohttp-socks.")
     selected_domains = []
@@ -775,9 +782,9 @@ async def main():
     get_ssl_context()
 
     logger.info(
-        "Loaded %s proxies from %s (default_type_for_scheme_less=%s)",
+        "Loaded %s proxies from pool %s (default_type_for_scheme_less=%s)",
         len(proxy_list),
-        proxy_file,
+        pool.snapshot.pool_id,
         args.proxy_type,
     )
     logger.info("Check URL: %s", public_url(args.check_url))
@@ -797,6 +804,8 @@ async def main():
     )
     if skipped_lines:
         logger.info("Skipped %s non-proxy lines (headers/comments/empty).", skipped_lines)
+    if pool.snapshot.duplicate_count:
+        logger.info("Retained %s duplicate proxy entries.", pool.snapshot.duplicate_count)
 
     total_oks = 0
     total_bads = 0
