@@ -242,7 +242,7 @@ class DomainTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            self.assertEqual(load_domains(domains_file), ["example.com", "example.org"])
+            self.assertEqual(load_domains(domains_file), ["https://example.com", "https://example.org"])
 
     def test_selects_all_domains(self):
         self.assertEqual(select_domains(["a.test", "b.test"], "all"), ["a.test", "b.test"])

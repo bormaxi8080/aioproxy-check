@@ -161,6 +161,13 @@ class CliBoundaryTests(unittest.TestCase):
 
 
 class FakeResponse:
+    @property
+    def content(self):
+        return self
+
+    async def iter_chunked(self, size):
+        yield b'{"ip": "203.0.113.10"}'
+
     status = 200
     reason = PROXY  # A hostile service can reflect credentials in any text.
 
@@ -185,6 +192,9 @@ class FakeSession:
         return self
 
     async def __aexit__(self, *args):
+        pass
+
+    async def close(self):
         pass
 
     def get(self, **kwargs):
@@ -221,7 +231,8 @@ class RedactionTests(unittest.IsolatedAsyncioTestCase):
                       asyncio.TimeoutError(PROXY), OSError(PROXY)):
             with self.subTest(error=type(error).__name__), patch.object(session, "get", side_effect=error):
                 result = await check_proxies.check_proxy(PROXY, "https://example.com", session, asyncio.Semaphore(1), 0, 0)
-                domain = await check_proxies.check_domain_with_proxy(PROXY, "example.org", session, asyncio.Semaphore(1))
+                with patch("aioproxycheck.transport.aiohttp.ClientSession", return_value=session):
+                    domain = await check_proxies.check_domain_with_proxy(PROXY, "example.org", session, asyncio.Semaphore(1))
             self.assertFalse(result["status"])
             self.assert_private(json.dumps([result, domain]))
 
@@ -271,7 +282,8 @@ class RedactionTests(unittest.IsolatedAsyncioTestCase):
                     content = Path(filename).read_text()
                     self.assert_private(content)
                     self.assertNotIn("synthetic-failure", content)
-                domain = json.loads(Path("domain_check_results.jsonl").read_text())
+                domain = next(json.loads(line) for line in Path("domain_check_results.jsonl").read_text().splitlines()
+                              if json.loads(line)["record_type"] == "domain_result")
                 self.assertEqual(domain["message"], "HTTP 200")
                 self.assertEqual(Path("private.txt").exists(), export_credentials)
                 if export_credentials:
@@ -279,7 +291,8 @@ class RedactionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(stat.S_IMODE(Path("private.txt").stat().st_mode), 0o600)
                 self.assertIn("FINAL SUMMARY", Path("actions.log").read_text())
                 if export_credentials:
-                    with patch.object(sys, "argv", args), patch("check_proxies.aiohttp.ClientSession", FakeSession), \
+                    retry_args = args + ["--domain-results-file", "second-domain.jsonl"]
+                    with patch.object(sys, "argv", retry_args), patch("check_proxies.aiohttp.ClientSession", FakeSession), \
                          patch.object(FakeSession, "get", get), contextlib.redirect_stderr(io.StringIO()):
                         with self.assertRaises(FileExistsError):
                             await check_proxies.main()
