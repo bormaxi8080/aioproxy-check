@@ -126,7 +126,41 @@ Supported by `check_proxies.py` and `aioproxy_check.py`:
 - `socks5://host:port:login:pass`
 - `socks4://host:port:login:pass`
 
-Scheme-less entries use `--proxy-type`. Credentials are URL-encoded during normalization. Empty lines, comments, and common header rows are skipped.
+Scheme-less entries use `--proxy-type`. Normalization validates the endpoint,
+lowercases DNS names and schemes, canonicalizes IP addresses and ports, and is
+idempotent. IPv6 gateways require brackets, for example
+`http://demo:synthetic@[2001:db8::1]:8080`. No DNS lookup or connectivity test
+occurs during parsing.
+
+Credentials are decoded once from percent escapes and then URL-encoded. Use
+`username:password@host:port` with percent escapes for delimiters in credentials:
+`demo%3Aname:p%40ss%3Aword%25@proxy.example.com:8080`. A literal percent must be
+written as `%25`; malformed escapes, empty usernames and control characters are
+rejected. Empty passwords are supported. Legacy colon formats retain two
+credential fields; use the canonical `@` form for embedded colons or ambiguous
+host/port-like credentials. In colon formats a dotted hostname, `localhost` or
+bracketed IPv6 in the first position selects host-first input, otherwise the
+same hint in the third position selects credentials-first input; with neither,
+host-first takes precedence. In `@` formats a valid right-hand endpoint or a
+recognizable right-hand host selects canonical input, including when its port
+is invalid. Use canonical input for ambiguous reverse formats.
+
+`socks5h://` is preserved and parsed as SOCKS5 with remote target DNS;
+`socks5://` expresses local target DNS. HTTP(S) target DNS is delegated to the
+proxy. This is parser metadata; consistent transport enforcement is pending
+the transport task. IPv6 scope identifiers, URL paths, queries and fragments
+on the gateway are unsupported.
+
+Empty lines, `#` comments and rows containing only recognized column names
+(including `host` and `port`) are skipped. Migration from permissive parsing:
+invalid lines now raise `ProxyParseError` rather than becoming malformed proxy
+URLs or being counted as network failures. Errors contain a code and, when
+loading a file, its 1-based line number, without echoing credentials.
+`parse_proxy()` returns a structured valid/skipped/invalid result;
+`load_proxy_file_detailed()` retains every line's status and `duplicate_of`
+reference to the first equivalent line. Duplicate URLs stay in input order and
+in the returned proxy list. The legacy `load_proxy_file()` return value remains
+`(proxy_urls, skipped_line_count)` for valid files and raises on invalid input.
 
 ## Output Files
 
