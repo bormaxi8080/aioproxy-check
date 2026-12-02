@@ -1,6 +1,8 @@
 """Schema-v1 append-only history; no I/O occurs until explicitly requested.
 
 A newline-terminated envelope commits one attempt and its observation together.
+Discovery additionally commits an intent before a call; unmatched intents are
+unknown, budget-consuming reservations. Explicit resume creates a linked run.
 Only the writer owns the journal; append returns after flush + fsync. Reports
 are disposable. Terminal journal evidence, rather than a cached report or a
 stale manifest, establishes completion. No resume or tail repair is implicit.
@@ -9,6 +11,8 @@ stale manifest, establishes completion. No resume or tail repair is implicit.
 import asyncio
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import fcntl
+import hashlib
 from importlib.metadata import version
 import json
 import os
@@ -78,6 +82,29 @@ class HistoryPolicy(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ResumeState(Record):
+    record_type: ClassVar[str] = "resume_state"
+    parent_run_id: str
+    parent_manifest_hash: str
+    parent_journal_hash: str
+    origin_started_at: datetime
+    spent_requests: int
+    completed_rounds: int
+    completed_pilots: int
+    unknown_attempts: int
+    recovered_tail: bool
+
+    def _validate(self):
+        _token(self.parent_run_id)
+        _digest(self.parent_manifest_hash)
+        _digest(self.parent_journal_hash)
+        _utc(self.origin_started_at)
+        _require(all(v >= 0 for v in (self.spent_requests, self.completed_rounds,
+                                     self.completed_pilots, self.unknown_attempts)))
+        _require(self.unknown_attempts <= self.spent_requests)
+
+
+@dataclass(frozen=True, kw_only=True)
 class RunManifest(Record):
     record_type: ClassVar[str] = "run_manifest"
     run_id: str
@@ -90,6 +117,8 @@ class RunManifest(Record):
     started_at: datetime
     disposition: str = "running"
     discovery: DiscoverySettings | None = None
+    durable_intents: bool = False
+    resume: ResumeState | None = None
 
     def _validate(self):
         _token(self.software_version)
@@ -108,6 +137,13 @@ class RunManifest(Record):
         if self.discovery is not None:
             _require(self.config.concurrency == self.discovery.concurrency
                      and self.config.max_requests == self.discovery.max_requests)
+        if self.resume is not None:
+            _require(self.durable_intents and self.discovery is not None
+                     and self.resume.parent_run_id != self.run_id)
+            _require(self.resume.spent_requests <= self.discovery.max_requests
+                     and self.resume.completed_pilots <= self.discovery.pilot_rounds
+                     and (self.discovery.rounds is None
+                          or self.resume.completed_rounds <= self.discovery.rounds))
         for value in (self.input_fingerprint, self.settings_fingerprint):
             _digest(value)
         _require(self.input_fingerprint == _input_fingerprint(self.pool)
@@ -166,6 +202,29 @@ class JournalEnd(Record):
 
 
 @dataclass(frozen=True)
+class JournalIntent(Record):
+    record_type: ClassVar[str] = "journal_intent"
+    sequence: int
+    attempt: Attempt
+    retry_number: int
+
+    def _validate(self):
+        _require(self.sequence > 0 and self.retry_number >= 0
+                 and self.attempt.success is None and self.attempt.duration_seconds is None)
+
+
+@dataclass(frozen=True, kw_only=True)
+class JournalSweep(Record):
+    record_type: ClassVar[str] = "journal_sweep"
+    sequence: int
+    kind: str
+
+    def _validate(self):
+        _require(self.sequence > 0)
+        _choice(self.kind, {"pilot", "full", "sentinel"})
+
+
+@dataclass(frozen=True)
 class RebuiltHistory:
     summary: RunSummary
     issues: tuple[str, ...]
@@ -181,12 +240,13 @@ class _Replay:
         self.endpoints = {(e.origin, e.endpoint_id) for e in manifest.policy.endpoints}
         self.db = sqlite3.connect("")  # Private temporary database, removed on close.
         self.db.executescript("""
-            CREATE TABLE attempts (id TEXT PRIMARY KEY);
+            CREATE TABLE attempts (id TEXT PRIMARY KEY, intent TEXT, resolved INTEGER);
             CREATE TABLE probes (id TEXT PRIMARY KEY, proxy_id TEXT);
             CREATE TABLE ips (ip TEXT PRIMARY KEY);
         """)
         self.count = self.success = self.failed = self.unknown = 0
         self.end = None
+        self.rounds = self.pilots = 0
 
     def add(self, record):
         _require(self.end is None and record.sequence == self.count + 1)
@@ -195,6 +255,10 @@ class _Replay:
             _require(record.run_id == config.run_id)
             _require(record.disposition != "completed" or self.unknown == 0)
             self.end = record
+        elif isinstance(record, JournalSweep):
+            _require(self.manifest.durable_intents)
+            self.rounds += record.kind == "full"
+            self.pilots += record.kind == "pilot"
         else:
             a = record.attempt
             _require(a.run_id == config.run_id and a.proxy_id in self.proxies
@@ -204,14 +268,30 @@ class _Replay:
                      == (config.engine, config.engine_version, config.ip_family,
                          config.connection_policy, proxy.protocol, proxy.dns_mode))
             _require(record.retry_number <= self.manifest.policy.retries)
-            try:
-                self.db.execute("INSERT INTO attempts VALUES (?)", (a.attempt_id,))
-            except sqlite3.IntegrityError:
-                raise HistoryError("Duplicate journal attempt.") from None
+            intent = isinstance(record, JournalIntent)
+            _require(not intent or self.manifest.durable_intents)
+            existing = self.db.execute("SELECT intent, resolved FROM attempts WHERE id = ?",
+                                       (a.attempt_id,)).fetchone()
+            if existing:
+                _require(not intent and existing[1] == 0)
+                start = JournalIntent.from_json(existing[0])
+                _require(start.retry_number == record.retry_number)
+                _require(all(getattr(start.attempt, k) == getattr(a, k) for k in (
+                    "run_id", "probe_id", "proxy_id", "endpoint", "endpoint_id", "attempt_number",
+                    "engine", "engine_version", "protocol", "dns_mode", "ip_family", "connection_policy")))
+                self.db.execute("UPDATE attempts SET resolved = 1 WHERE id = ?", (a.attempt_id,))
+                self.unknown -= 1
+            else:
+                _require(intent or not self.manifest.durable_intents)
+                if intent and config.max_requests is not None:
+                    spent = self.manifest.resume.spent_requests if self.manifest.resume else 0
+                    _require(self.success + self.failed + self.unknown + spent < config.max_requests)
+                self.db.execute("INSERT INTO attempts VALUES (?, ?, ?)",
+                                (a.attempt_id, record.to_json() if intent else None, 0 if intent else 1))
             existing = self.db.execute("SELECT proxy_id FROM probes WHERE id = ?", (a.probe_id,)).fetchone()
             _require(existing is None or existing[0] == a.proxy_id)
             self.db.execute("INSERT OR IGNORE INTO probes VALUES (?, ?)", (a.probe_id, a.proxy_id))
-            if record.observation:
+            if not intent and record.observation:
                 self.db.execute("INSERT OR IGNORE INTO ips VALUES (?)", (record.observation.egress_ip,))
             self.success += a.success is True
             self.failed += a.success is False
@@ -259,7 +339,7 @@ def rebuild_summary(run_directory) -> RebuiltHistory:
                     break
                 try:
                     data = json.loads(line)
-                    cls = {"journal_attempt": JournalAttempt, "journal_end": JournalEnd}.get(data.get("record_type"))
+                    cls = _JOURNAL_TYPES.get(data.get("record_type"))
                     _require(cls is not None)
                     replay.add(cls.from_dict(data))
                 except (ValueError, TypeError, AttributeError, UnicodeError):
@@ -321,6 +401,70 @@ async def _settle(task):
     return result
 
 
+_JOURNAL_TYPES = {c.record_type: c for c in (JournalAttempt, JournalEnd, JournalIntent, JournalSweep)}
+
+
+def _file_hash(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def inspect_resume(directory, pool, schedule, settings, endpoints, strategy="alternate"):
+    """Read-only conservative prefix recovery; private source data is reloaded.
+
+    No journal is repaired. An unterminated last line remains in the parent and
+    its hash. Every unresolved intent consumes a request. Legacy result-only
+    journals lack crash accounting and cannot be resumed safely.
+    """
+    replay = None
+    try:
+        directory = Path(directory)
+        with (directory / "observations.jsonl").open("rb") as stream:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _require(not (directory / "resume-claim.json").exists())
+            manifest = RunManifest.from_json((directory / "manifest.json").read_text())
+            _require(manifest.durable_intents and manifest.discovery == schedule)
+            _require(manifest.software_version == version("aioproxy-check")
+                     and manifest.config.engine_version == aiohttp.__version__)
+            _require(manifest.input_fingerprint == _input_fingerprint(pool)
+                     and manifest.pool.proxies == pool.proxies
+                     and manifest.pool.configuration_fingerprint == pool.configuration_fingerprint
+                     and manifest.pool.credential_fingerprint == pool.credential_fingerprint)
+            policy = manifest.policy
+            _require(policy.endpoint_strategy == strategy and policy.endpoints == tuple(
+                PublicEndpoint(origin=e.origin, endpoint_id=e.endpoint_id) for e in endpoints))
+            _require(all(getattr(settings, k) == getattr(policy, k) for k in (
+                "connect_timeout", "read_timeout", "total_timeout", "max_response_bytes",
+                "connection_policy", "ip_family", "retries", "retry_backoff")))
+            _require(policy.aiohttp_socks_version == version("aiohttp-socks")
+                     and policy.python_socks_version == version("python-socks"))
+            rebuilt = rebuild_summary(directory)
+            _require(rebuilt.summary.disposition == "interrupted"
+                     and set(rebuilt.issues) <= {"truncated_tail", "missing_terminal_record"})
+            replay = _Replay(manifest)
+            for _ in range(rebuilt.valid_records):
+                data = json.loads(stream.readline(MAX_JOURNAL_LINE_BYTES + 1))
+                replay.add(_JOURNAL_TYPES[data["record_type"]].from_dict(data))
+            previous = manifest.resume
+            state = ResumeState(
+                parent_run_id=manifest.run_id,
+                parent_manifest_hash=_file_hash(directory / "manifest.json"),
+                parent_journal_hash=_file_hash(directory / "observations.jsonl"),
+                origin_started_at=previous.origin_started_at if previous else manifest.started_at,
+                spent_requests=rebuilt.summary.actual_attempts + (previous.spent_requests if previous else 0),
+                completed_rounds=replay.rounds + (previous.completed_rounds if previous else 0),
+                completed_pilots=replay.pilots + (previous.completed_pilots if previous else 0),
+                unknown_attempts=rebuilt.summary.unknown_attempts + (previous.unknown_attempts if previous else 0),
+                recovered_tail="truncated_tail" in rebuilt.issues)
+            _require(datetime.now(timezone.utc) >= state.origin_started_at)
+            return state
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, sqlite3.Error):
+        raise HistoryError("Resume requires a compatible, inactive, recoverable discovery run.") from None
+    finally:
+        if replay is not None:
+            replay.close()
+
+
 class RunHistory:
     """One async owner per exclusive run directory; append is a durable barrier.
 
@@ -334,7 +478,7 @@ class RunHistory:
     @classmethod
     async def create(cls, root, config: RunConfig, pool: PoolSnapshot, *,
                      settings: TransportSettings, endpoints: tuple[Endpoint, ...],
-                     endpoint_strategy="alternate", queue_size=64, discovery=None):
+                     endpoint_strategy="alternate", queue_size=64, discovery=None, resume=None):
         try:
             _require(type(config) is RunConfig and type(pool) is PoolSnapshot
                      and type(settings) is TransportSettings and type(queue_size) is int and queue_size > 0)
@@ -359,6 +503,7 @@ class RunHistory:
                 software_version=version("aioproxy-check"), started_at=datetime.now(timezone.utc),
                 input_fingerprint=_input_fingerprint(pool),
                 discovery=discovery,
+                durable_intents=discovery is not None, resume=resume,
                 settings_fingerprint=_settings_fingerprint(normalized, policy, discovery))
             # No user-controlled path escapes; a collision is an error, never reuse.
             _require(config.run_id not in {".", ".."})
@@ -367,12 +512,16 @@ class RunHistory:
         # Creation has no network operations. No awaits between mkdir and owning
         # the handle/task, so cancellation cannot strand a half-owned writer.
         directory = Path(root) / config.run_id
-        stream = replay = None
+        stream = replay = lock_fd = None
         try:
             directory.parent.mkdir(parents=True, exist_ok=True)
             directory.mkdir(mode=0o700)
             _atomic_record(directory / "manifest.json", manifest)
             stream = (directory / "observations.jsonl").open("xb")
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Keep the advisory lock through final manifest/report writes even
+            # after closing the journal stream. dup shares the lock ownership.
+            lock_fd = os.dup(stream.fileno())
             stream.flush()
             os.fsync(stream.fileno())
             with (directory / "run.log").open("x", encoding="utf-8") as log:
@@ -385,6 +534,7 @@ class RunHistory:
             self = cls()
             self.directory, self.manifest = directory, manifest
             self._stream, self._replay = stream, replay
+            self._lock_fd = lock_fd
             self._started = time.monotonic()
             self._queue = asyncio.Queue(maxsize=queue_size)
             self._pending = set()
@@ -395,12 +545,38 @@ class RunHistory:
         except (OSError, ValueError, sqlite3.Error):
             if stream is not None:
                 stream.close()
+            if lock_fd is not None:
+                os.close(lock_fd)
             if replay is not None:
                 replay.close()
             raise HistoryError("Cannot create exclusive run history.") from None
 
     async def __aenter__(self):
         return self
+
+    @classmethod
+    async def resume_from(cls, parent, root, config, pool, *, settings, endpoints,
+                          discovery, endpoint_strategy="alternate", queue_size=64):
+        # Claim while holding the same OS lock as the writer. The sidecar is
+        # exclusive and never automatically removed/reused, including on crash.
+        # Parent manifest and journal remain byte-for-byte unchanged.
+        try:
+            state = inspect_resume(parent, pool, discovery, settings, endpoints, endpoint_strategy)
+            with (Path(parent) / "observations.jsonl").open("rb") as stream:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _require(state.parent_manifest_hash == _file_hash(Path(parent) / "manifest.json")
+                         and state.parent_journal_hash == _file_hash(Path(parent) / "observations.jsonl"))
+                with (Path(parent) / "resume-claim.json").open("x", encoding="utf-8") as claim:
+                    claim.write(json.dumps(dict(continuation_run_id=config.run_id,
+                                                parent_journal_hash=state.parent_journal_hash)) + "\n")
+                    claim.flush()
+                    os.fsync(claim.fileno())
+                _sync_directory(Path(parent))
+            return await cls.create(root, config, pool, settings=settings, endpoints=endpoints,
+                                    discovery=discovery, resume=state,
+                                    endpoint_strategy=endpoint_strategy, queue_size=queue_size)
+        except (OSError, ValueError, TypeError):
+            raise HistoryError("Cannot claim compatible run for continuation.") from None
 
     async def __aexit__(self, exc_type, exc, traceback):
         await self.close(disposition="interrupted" if exc_type else "completed",
@@ -424,6 +600,22 @@ class RunHistory:
             await _settle(task)
         finally:
             self._pending.discard(task)
+
+    async def _event(self, record):
+        if self._closing or self._failed:
+            raise HistoryError("Run history is not accepting events.")
+        task = asyncio.create_task(self._submit(record))
+        self._pending.add(task)
+        try:
+            await _settle(task)
+        finally:
+            self._pending.discard(task)
+
+    async def start_attempt(self, attempt, retry_number):
+        await self._event(JournalIntent(sequence=1, attempt=attempt, retry_number=retry_number))
+
+    async def finish_sweep(self, kind):
+        await self._event(JournalSweep(sequence=1, kind=kind))
 
     async def _submit(self, result):
         future = asyncio.get_running_loop().create_future()
@@ -502,6 +694,8 @@ class RunHistory:
             await asyncio.to_thread(_atomic_record, self.directory / "summary.json", rebuilt.summary)
         except Exception:
             raise HistoryError("Cannot finalize run history.") from None
+        finally:
+            os.close(self._lock_fd)
         if self._failed:
             raise HistoryError("Run journal writer failed; history is interrupted.")
         return rebuilt
