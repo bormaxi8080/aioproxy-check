@@ -4,6 +4,13 @@
 
 ### Added
 
+- Generic local-path/stdin and explicitly scoped read-only HTTP(S) pool inputs,
+  private JSON source configuration and public `--inspect-input` snapshots.
+  Source/line membership and cross-source duplicate diagnostics preserve order;
+  raw, gateway membership, credential/account and sampling fingerprints remain
+  distinct. Refresh never writes source lists; downloads have exact URL grants,
+  consumed request budgets, total timeouts and byte limits. Public provenance
+  omits private paths, source URLs and account references.
 - Shared proxy-only HTTP/HTTPS/SOCKS4/SOCKS5 transport API with explicit local
   versus remote DNS, gateway/local-target IP-family policy, immutable fresh or
   reused connections, connect/read/total timeouts and bounded response bodies.

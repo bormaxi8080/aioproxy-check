@@ -71,6 +71,85 @@ actual attempts, successful/failed/unknown outcomes and unique observed IPs
 separately. None of these counts establishes independent assignments or a
 complete provider pool.
 
+### Pool inputs and provenance
+
+The installed CLI and both list-checking legacy scripts accept an arbitrary
+relative/absolute input path or `-` for stdin. A bare name first selects an
+existing file in the working directory, then falls back to `proxy/<name>`.
+An explicit path is never reduced to its basename. `--inspect-input` prints a
+public schema-v1 pool snapshot and exits before proxy checks, logging or output
+creation:
+
+```bash
+uv run aioproxy /private/input/proxies.txt --inspect-input
+cat /private/input/proxies.txt | uv run aioproxy - --inspect-input
+uv run aioproxy --source-config .local/pool.json --inspect-input
+```
+
+Private pool configuration uses this shape (relative file paths resolve beside
+the JSON file). Source IDs, pool IDs and provider/zone labels must be nonsecret
+tokens. Credential references identify caller-managed accounts; the loader
+does not retrieve credentials or import another application's runtime.
+
+```json
+{
+  "schema_version": 1,
+  "pool_id": "example-pool",
+  "provider_label": "example-provider",
+  "zone_label": "example-zone",
+  "sources": [
+    {"source_id": "local", "kind": "file", "location": "lists/proxies.txt",
+     "default_scheme": "http", "credential_ref": "example-account"},
+    {"source_id": "pipe", "kind": "stdin", "location": "-"}
+  ]
+}
+```
+
+Optional `kind: "url"` sources accept HTTP(S) URLs, including private paths or
+signed queries; URL userinfo and fragments are rejected. Configuration alone
+does not permit a request. `--allow-source-url SOURCE_ID` explicitly grants one
+GET for that source in this invocation; repeat the option for other source IDs.
+The default scope is at most one request per granted source, 10 seconds total
+per request and 16 MiB per source. URL reads verify TLS, ignore environment
+proxies, reject redirects/compression and do not retry. Failed reads consume
+their request budget. Input inspection with URL grants still downloads those
+sources. This feature does not itself authorize an agent to access live sources.
+
+The package API is `await aioproxycheck.sources.load_pool(PoolConfig(...))`.
+Pass a binary/text `stdin` stream when embedding it. URL reads require a
+caller-authorized `SourceAccess` containing exact private URLs, a run ID,
+request budget and total request timeout; its budget is shared across refreshes.
+`max_bytes` bounds each source. Every refresh returns a new `LoadedPool` without
+writing files or caching downloads over input lists. Failures raise safe
+`SourceError` messages and return no partial replacement. Invalid input lines
+remain diagnostics in the API snapshot; CLI measurements reject invalid/empty
+inputs with exit 2. The raw routing URLs are private `LoadedPool.routing_urls`;
+only its `snapshot.to_json()` is intended for normal artifacts.
+The CLI rejects input/configuration paths that coincide with its output paths
+before logging or measurements can overwrite them.
+
+Snapshots preserve source/line membership, canonical proxy order, cross-source
+duplicate origins, skipped/invalid diagnostics, byte counts and UTC read times.
+Duplicates remain separate entries. Provenance stores hashes of source
+locations and exact bytes; it omits paths, source URLs and account references.
+Comparison evidence is separate:
+
+| Field | Meaning |
+| --- | --- |
+| `sources[].raw_fingerprint` | Exact bytes; changes with order, comments, whitespace or credentials |
+| `membership_fingerprint` | Sorted gateway/protocol/DNS identities, preserving duplicate multiplicity |
+| `credential_fingerprint` | Sorted gateway, authenticated proxy ID and hashed account-reference assignments |
+| `configuration_fingerprint` | Pool ID and provider/zone labels |
+| `sampling_fingerprint(RunConfig)` | Measurement settings, excluding run ID, pool ID and proxy membership |
+
+Equivalent reordering retains membership and credential fingerprints while
+remaining visible in raw source snapshots and line order. Credential/reference
+changes can be distinguished from gateway membership and sampling changes.
+Fingerprints and public proxy IDs are deterministic pseudonyms, not encryption;
+keep private input/configuration and routing objects out of shared artifacts.
+Source membership describes configured gateways, not observed egress or proven
+provider inventory. Durable manifest/journal integration remains scheduled.
+
 ### Shared transport API
 
 `aioproxycheck.transport` provides `Transport`, immutable `TransportSettings`,
@@ -327,7 +406,7 @@ of old `ok_proxies.txt` connection lists should migrate to this explicit export.
 Example console output (illustrative public IDs):
 
 ```text
-Loaded 4 proxies from proxy/my_proxies.txt (default_type_for_scheme_less=http)
+Loaded 4 proxies from pool pool-default (default_type_for_scheme_less=http)
 Check URL: https://api.myip.com
 Concurrency=200, retries=1, retry_backoff=0.2s
 Geo settings: concurrency=20, retries=3, retry_backoff=1.0s, rps=5.0, cache=geo_ip_cache.json
