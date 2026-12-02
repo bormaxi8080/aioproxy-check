@@ -19,5 +19,8 @@
   "max_concurrent_runs": 1,
   "sandbox_bypass": false,
   "smoke_issue": "AIO-1",
-  "smoke_run_id": "497378fb-46ab-448c-9217-6d40259c48c7"
+  "smoke_run_id": "497378fb-46ab-448c-9217-6d40259c48c7",
+  "codex_config_profile": "aioproxy-project",
+  "git_write_scope": "this checkout .git; config and hooks remain read-only",
+  "local_git_authorization": "standing for all assigned project tasks"
 }

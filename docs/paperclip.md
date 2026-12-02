@@ -20,6 +20,30 @@ No sandbox bypass is enabled. macOS workspace sandboxing is not
 a claim of full OS-account isolation; agent instructions and company-scoped API
 authorization also enforce project boundaries.
 
+## Local Git delivery
+
+The operator grants standing local Git write authorization for all assigned
+aioproxy-check tasks. The adapter selects `--profile aioproxy-project`, layered
+from ignored `.local/paperclip/codex/aioproxy-project.config.toml`. The named
+permission profile extends `:workspace` and grants this checkout's exact `.git`
+directory write access while keeping `.git/config` and `.git/hooks` read-only.
+Other protected paths and sandboxing remain in force; existing command-network
+behavior is unchanged. Do not enable sandbox bypass for Git delivery.
+
+The private profile must be recreated when provisioning another machine; the
+registered relative profile name alone does not install permissions. Its
+absolute Git path must match the verified checkout. A linked worktree or another
+agent needs an operator-configured profile for its actual Git directory.
+
+Verify with `codex sandbox --profile aioproxy-project --permission-profile
+aioproxy-project` from this checkout using the dedicated CODEX_HOME. An owned
+synthetic index/object/ref probe passed, preserved HEAD and all pending changes,
+and confirmed `.agents` writes were denied. Per-task staging, tests, commits,
+CHANGELOG/version rules and evidence remain required. Push, merge, tags and
+publication need separate authorization.
+
+## Task scheduling
+
 Assigned backlog is planning inventory. Schedule a bounded ready task by moving
 it to todo; actual `blockedByIssueIds` dependencies must be satisfied. Runtime
 issue checkout/audit rules come from Paperclip's own injected skill. Read-only
