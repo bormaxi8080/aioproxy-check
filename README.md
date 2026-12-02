@@ -510,6 +510,49 @@ completeness. Existing journal schemas keep their meanings; the two report-relat
 record tags are additive. Application version remains 0.1.0 under Unreleased
 until the coordinated analysis/release boundary.
 
+## Comparing local runs
+
+```bash
+uv run aioproxy compare .local/runs/run-A .local/runs/run-B .local/runs/run-C > .local/comparison.json
+uv run aioproxy compare .local/runs/run-A .local/runs/run-B --strict
+```
+
+`aioproxycheck.comparison.compare_runs(run_directories, strict=False)` and the
+`compare` CLI consume two or more distinct run IDs in the supplied order. They
+read validated journal prefixes without fetching sources or changing input files.
+The additive schema-v1 `comparison_report` on stdout contains exact union and
+intersection inventories, numerically ordered per-address run membership and a
+histogram of addresses observed in exactly 1 through N runs. All i<j pairs use
+run i as baseline: `intersection`, `additions` (j minus i) and
+`not_observed_again` (i minus j). Each set includes canonical addresses, inclusive
+ranges and exact CIDRs, separated by family. These set exports count unique
+addresses; actual observation/attempt counts remain in each run's summary.
+
+`cumulative` gives newly observed sets against all preceding supplied runs and
+the growing union count. Order is explicit, not inferred chronology. Descriptive
+`covering_networks` give per-run, union and intersection counts, with configurable
+`--ipv4-prefix` (default 24) and `--ipv6-prefix` (default 64). Redirect stdout to
+save all exact deltas; for example, `pairwise[0].additions.ipv4.exact_cidrs` is
+the first pair's exact IPv4 addition export. No extra files are written.
+
+Compatibility metadata separates configured gateway membership, credential/account,
+pool configuration, raw input, sampling/transport settings, software, engine and
+schema fingerprints/versions. Input changes can reflect formatting or source
+changes even when gateway membership is identical. Egress set differences can
+reflect sampling variation: **not observed again never means provider removal**.
+Configured gateways, covering groups and observations do not establish complete
+provider inventory. Even matching experiments do not prove independent assignments.
+
+Exploratory comparison exits 0 with visible differences, partial-run dispositions,
+journal issues and limitations. `--strict` rejects mismatched/unknown provenance
+or incomplete runs with status 2 and structured compatibility evidence on stderr.
+Invalid arguments, repeated run IDs and invalid prefixes exit 2; unreadable or
+unsupported-schema journals exit 1 in both modes. Only validated supported schema
+records are compared; exploratory mode never guesses a schema migration. A resumed
+child contributes only its own journal; supply its parent explicitly to include it.
+Memory grows with unique addresses and exported pairwise sets, so output can grow
+quadratically with the number of runs. No provider membership change is inferred.
+
 ## Usage
 
 Proxy list files are loaded from the `proxy/` directory. For example, this command reads `proxy/my_proxies.txt`:

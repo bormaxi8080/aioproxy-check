@@ -151,6 +151,10 @@ def main():
         from .reports import main as report
 
         return report(sys.argv[2:])
+    if sys.argv[1:2] == ["compare"]:
+        from .comparison import main as compare
+
+        return compare(sys.argv[2:])
     from .legacy_check import main as check
     from .utils import run_cli
 
