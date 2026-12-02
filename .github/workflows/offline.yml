@@ -1,0 +1,37 @@
+name: Offline acceptance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install pinned packaging tool
+        run: python -m pip install uv==0.13.12
+      - name: Locked install, offline suite and distribution acceptance
+        run: python -B scripts/release_check.py --python '${{ matrix.python }}' --evidence '.local/release-evidence.json'
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+      - name: Retain aggregate release evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence-${{ matrix.python }}
+          path: .local/release-evidence.json
+          include-hidden-files: true
+          if-no-files-found: error

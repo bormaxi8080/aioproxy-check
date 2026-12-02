@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-03
+
+Local release readiness boundary; no tag or package publication is implied.
+
 ### Added
+
+- Locked Python 3.12–3.14 CI, loopback-only offline acceptance, clean install,
+  version/dependency consistency, credential-safe wheel/sdist audit and installed
+  CLI checks. End-to-end acceptance covers two echo services, synthetic rotation,
+  interruption, validated resume and exact three-run comparison.
+- User command/migration guide and reproducible release evidence with exact Git
+  commit, interpreter/dependency versions and distribution hashes.
 
 - Streamed domain diagnostics preserve normalized HTTP(S) scheme/path/query,
   separate reachability/TLS/HTTP/content criteria and reject 403/407/429 by
@@ -43,7 +54,7 @@
   mode distinguishes input gateway membership, credential/account, settings,
   engine/software/schema differences from empirical sampling variation. Missing
   observations never imply provider removal. Existing schema-v1 meanings remain
-  unchanged; application stays Unreleased pending the coordinated release boundary.
+  unchanged; application version is coordinated at this release boundary.
 
 - Offline `aioproxy report` exports canonical IPv4/IPv6 observed inventories,
   inclusive exact ranges and exact CIDRs from validated journal prefixes.
@@ -134,6 +145,6 @@
 - Parser regression fixtures use synthetic credentials and documentation hosts
   and addresses.
 
-Application version remains 0.1.0 pending a coordinated release
-boundary; implementation changes remain Unreleased. No release or historical
-release dates have been invented.
+The coordinated application version is 0.5.0. Artifact schema-v1 meanings are
+unchanged; additive tagged records require current readers. See
+`docs/release-readiness.md` for migration, validation and delivery limits.

@@ -1,8 +1,10 @@
 # Versioning and releases
 
 `pyproject.toml` `[project].version` is the canonical application version.
-The existing baseline is 0.1.0. This governance bootstrap leaves it unchanged;
-it does not reconstruct historical release dates or pretend a tag was published.
+The modernization batch coordinates its local version at 0.5.0 in AP-14.
+Earlier tasks retained baseline 0.1.0 under Unreleased. Intermediate milestone
+versions were never published; the dated changelog records local readiness.
+See `docs/release-readiness.md`; no tag or publication is implied.
 
 Use Semantic Versioning. Patch versions fix compatible behavior. Minor versions
 add user-visible capabilities; before 1.0, a documented breaking contract change
