@@ -217,3 +217,11 @@ uv run python -m unittest discover -s tests
 ## Donates
 
 [![Buy Me a Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/osintech)
+
+## Development and agent workflow
+
+See [project instructions](AGENTS.md), [contributing](CONTRIBUTING.md),
+[versioning](VERSIONING.md), [changelog](CHANGELOG.md),
+[implementation plan](docs/implementation-plan.md),
+[task specification](docs/backlog.json), and [Paperclip operations](docs/paperclip.md).
+The roadmap is planned work; its presence does not imply those features are implemented.

@@ -1,0 +1,35 @@
+# Paperclip operations
+
+The dedicated local company/project/agent is recorded in
+`../.agents/paperclip/connection.json`. Only these non-secret IDs belong in Git.
+The instance is local at http://127.0.0.1:3100; do not expose its control plane.
+The project is private and the repository checkout is its primary local workspace.
+
+The agent uses the installed Codex CLI, an isolated ignored CODEX_HOME under
+`.local/paperclip/codex`, existing native host authentication and a separate
+Codebase Memory cache/runtime scoped to this exact checkout. No credential bytes
+are committed. The local auth link can be removed to disconnect this profile;
+revoking host authentication affects other clients using that login.
+
+Timer heartbeats are disabled, on-demand wake is enabled and concurrent runs are
+limited to one. Agent creation/skill creation flags are configured false.
+This instance can retain wider effective RBAC grants despite those flags; see
+`integration-verification.md`. Do not treat flags alone as demonstrated denial.
+Project instructions prohibit unassigned delegation and privilege expansion.
+No sandbox bypass is enabled. macOS workspace sandboxing is not
+a claim of full OS-account isolation; agent instructions and company-scoped API
+authorization also enforce project boundaries.
+
+Assigned backlog is planning inventory. Schedule a bounded ready task by moving
+it to todo; actual `blockedByIssueIds` dependencies must be satisfied. Runtime
+issue checkout/audit rules come from Paperclip's own injected skill. Read-only
+verification must not import the legacy checker while its import side effect
+exists. Native MCP and same-daemon CLI are distinct transports and must be
+reported accurately.
+
+Source rules/plan/skills are versioned in Git. Local auth, MCP tokens, process
+logs, Codex sessions and CBM caches are ignored operational state. Registration
+files alone do not provision a fresh machine: install the CLI/MCP binary,
+configure local authentication/trust and recreate the per-agent environment.
+See `integration-verification.md` for actual observed checks and the saved issue
+mapping. Do not treat proposed task acceptance criteria as completed checks.

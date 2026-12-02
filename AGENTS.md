@@ -1,0 +1,63 @@
+# aioproxy-check project instructions
+
+These rules apply to this repository only. Read `CONTRIBUTING.md`,
+`VERSIONING.md` and the relevant sections of `docs/implementation-plan.md`.
+`docs/backlog.json` is the canonical task specification; Paperclip mirrors its
+task keys and dependency graph. Documentation and code comments are in English.
+Respond to the requesting user in their language.
+
+## Scope and authorization
+
+- Preserve user changes. Inspect status/diff before edits and stage only the
+  files belonging to the assigned task. This bootstrap authorizes governance,
+  integration and task creation, not implementation of the feature backlog.
+- Work only on the active issue's deliverable. Assigned `backlog` issues are
+  planning inventory; do not implement them or promote them to `todo` yourself.
+  A ready implementation issue is `todo`/`in_progress` with prerequisites met.
+- Live proxy/provider/domain/geo probes need authorization in the task or
+  existing session, with target pool and request/time budget. Reuse existing
+  authorization; do not ask again for a permission already granted.
+- No implicit push, merge, release publication, deployment, credential rotation,
+  active provider rotation call, destructive cleanup or history rewriting.
+  Execute such actions only when included in the current authorization.
+- Never put credentials, tokens, real account data or secret-bearing proxy/source
+  URLs in Git, issue text, logs, fixtures or normal artifacts. Use synthetic
+  documentation addresses in tests. Credential-bearing exports are explicit.
+- Do not read or mutate sibling project runtime, profiles, queues or graphs.
+  Oriol can supply an input path; the checker must not import its runtime.
+
+## Discovery and checks
+
+Use Codebase Memory first for structural discovery when available. Select the
+project whose `root_path` exactly matches this checkout; inspect `index_status`,
+search symbols, trace relevant relationships and verify cited-path coverage.
+Refresh a stale index. Use native search for literals/configuration or a graph
+gap, and report fallback honestly. Native grep is not a successful MCP test.
+Ignored proxy data, credentials, caches and environments must stay unindexed.
+
+Prefix shell commands with `rtk`; use `rtk proxy <command>` when needed.
+Run targeted offline checks; use `PYTHONDONTWRITEBYTECODE=1` for read-only tests.
+Current baseline: `.venv/bin/python -B -m unittest discover -s tests`.
+Do not import `check_proxies.py` or invoke its help during a read-only audit
+until AP-02 has removed its import-time log truncation. Inspect it as source.
+
+## Measurement contracts
+
+- Distinguish gateway address, observed egress IP and declared provider inventory.
+- Distinguish logical probes, actual attempts/retries and unique IP assignments.
+- Fresh connections do not establish independent assignments under time rotation.
+- Exact CIDRs must expand to exactly the observed set. Covering /24s, ASN ranges
+  and no-growth sampling do not prove full pool membership or completeness.
+- Not observed again does not mean removed. Preserve UTC timestamps, settings,
+  source fingerprints, transport identity and unknown historical metadata.
+- Keep TLS verification and explicit proxy routing. No silent direct fallback.
+
+## Completion
+
+Follow version/changelog and Git rules. Report changed files, meaningful checks,
+limits, remaining work and any commit/PR identifiers. Never claim a tool, agent,
+graph check or network probe succeeded without observing its result.
+
+Repo skills are under `.agents/skills/`. Load the relevant skill for release
+work, discovery/analysis changes or Paperclip execution; do not load all skills
+for unrelated tasks. Bootstrap planning does not require a runtime version bump.
