@@ -2,9 +2,9 @@
 
 Async proxy list checker for HTTP, SOCKS4, and SOCKS5 proxies.
 
-Current package version: `0.1.0`.
+Current package version: `0.5.0`.
 
-The main checker is `check_proxies.py`. It normalizes mixed proxy list formats, checks proxy egress IPs asynchronously, optionally resolves country codes, stores reusable geolocation cache, and can run extra domain availability checks through working proxies.
+The installed checker is `aioproxy`; `check_proxies.py` is a compatibility wrapper. It normalizes mixed proxy list formats, checks proxy egress IPs asynchronously, optionally resolves country codes, stores reusable geolocation cache, and can run extra domain availability checks through working proxies.
 
 ## Install
 
@@ -40,6 +40,11 @@ All three legacy scripts remain supported from the source checkout and route
 to shared package implementations. There is no `aioproxy_check` package name
 collision. Importing package modules or requesting help performs no checks and
 does not configure logging or create output files.
+
+See the [command guide](docs/commands.md) for basic checking, discovery,
+interruption/resume, reports and multi-run comparison, and
+[0.5.0 migration/release readiness](docs/release-readiness.md) for contract changes,
+supported interpreters, offline evidence and publication limits.
 
 ### Measurement contracts
 
@@ -341,8 +346,7 @@ credentials, response bodies and external exception messages are omitted from
 public records and representations. Private URLs remain caller-owned.
 Persist yielded results with the history API below. Existing schema-v1 records
 retain their meaning; history introduces separate schema-v1 record tags.
-Application version remains `0.1.0` under Unreleased pending coordinated release
-validation; milestone targets do not publish or tag a release.
+Application 0.5.0 coordinates the release boundary; no tag or publication is implied.
 
 The implementation uses pinned aiohttp/aiohttp-socks/python-socks adapters for
 retry control, DNS and socket integration. Re-run transport acceptance when
@@ -507,8 +511,7 @@ count once. `declared_inventories` retains this dated provenance separately and
 reports observed unique addresses inside/outside the claim and declared addresses
 not observed. These differences do not establish provider removal or sampling
 completeness. Existing journal schemas keep their meanings; the two report-related
-record tags are additive. Application version remains 0.1.0 under Unreleased
-until the coordinated analysis/release boundary.
+record tags are additive in application 0.5.0.
 
 ## Comparing local runs
 
@@ -708,8 +711,7 @@ or concurrent completion order. Public result URLs contain only the origin.
 Migration: consumers of the older untagged JSONL should now filter for
 `record_type == "domain_result"`; the package `run_domain_checks()` returns
 counters instead of retaining a result list. Existing journals are never replaced.
-Application version stays Unreleased until the coordinated release boundary;
-the existing egress/history schema is unchanged.
+Application 0.5.0 includes these changes; the existing egress/history schema is unchanged.
 
 ## Options
 
@@ -771,8 +773,7 @@ is invalid. Use canonical input for ambiguous reverse formats.
 
 `socks5h://` is preserved and parsed as SOCKS5 with remote target DNS;
 `socks5://` expresses local target DNS. HTTP(S) target DNS is delegated to the
-proxy. This is parser metadata; consistent transport enforcement is pending
-the transport task. IPv6 scope identifiers, URL paths, queries and fragments
+proxy. The shared transport enforces this DNS policy. IPv6 scope identifiers, URL paths, queries and fragments
 on the gateway are unsupported.
 
 Empty lines, `#` comments and rows containing only recognized column names
@@ -907,6 +908,18 @@ uv run python aioproxy_check_forwarded.py --proxy http://proxy.example.com:8080 
 uv run python -m unittest discover -s tests
 ```
 
+The CI/release path runs the suite under a loopback-only Python socket guard:
+
+```bash
+rtk proxy env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B scripts/offline_suite.py
+rtk proxy python3 -B scripts/release_check.py --python 3.12 --evidence .local/release-evidence.json
+```
+
+The release check uses a fresh locked environment, builds and installs both
+distributions, audits archive contents/credential patterns and runs installed
+CLI smoke and end-to-end acceptance. Add `--offline` when setup/build dependencies
+are cached. CI targets CPython 3.12–3.14 and uploads aggregate evidence only.
+
 ## Donates
 
 [![Buy Me a Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/osintech)
@@ -983,5 +996,4 @@ unique counts 618/599/578, prior union 636, union 639, intersection 526 and exac
 recorded fingerprints and unknown metadata. Originals and imported real address
 artifacts stay private and outside Git. Public tests use only the synthetic
 fixture under `tests/fixtures/`; temporary private paths are never a runtime or
-CI requirement. Application version remains 0.1.0 under Unreleased until the
-coordinated release boundary; existing modern schema-v1 meanings are unchanged.
+CI requirement. Application 0.5.0 includes this importer; existing modern schema-v1 meanings are unchanged.

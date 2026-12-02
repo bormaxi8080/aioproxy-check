@@ -1,6 +1,6 @@
 [project]
 name = "aioproxy-check"
-version = "0.1.0"
+version = "0.5.0"
 description = "Async proxy list checker with optional geolocation and domain checks."
 readme = "README.md"
 requires-python = ">=3.12"
