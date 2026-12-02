@@ -48,7 +48,7 @@ does not configure logging or create output files.
 write tagged `record_type` and `schema_version: 1` records; matching
 `from_dict()`/`from_json()` methods reject unsupported schemas, unknown fields,
 missing required fields, malformed values and inconsistent attempt totals.
-These are the shared foundation for later transport and journal work; the
+These are shared by the transport and durable history APIs; the
 legacy text/JSON report formats have not become schema-v1 journals.
 
 `ProxySpec.from_url(private_url)` derives a stable opaque `proxy_id` from the
@@ -148,7 +148,8 @@ changes can be distinguished from gateway membership and sampling changes.
 Fingerprints and public proxy IDs are deterministic pseudonyms, not encryption;
 keep private input/configuration and routing objects out of shared artifacts.
 Source membership describes configured gateways, not observed egress or proven
-provider inventory. Durable manifest/journal integration remains scheduled.
+provider inventory. The history API embeds these public snapshots in per-run
+manifests.
 
 ### Shared transport API
 
@@ -211,9 +212,10 @@ origins and opaque target IDs. Attempts carry their own effective transport
 identity, UTC start time and monotonic duration. Target paths/queries, proxy
 credentials, response bodies and external exception messages are omitted from
 public records and representations. Private URLs remain caller-owned.
-Journal persistence belongs to the scheduled history task. App version remains
-`0.1.0` with these additions under Unreleased until the release boundary;
-existing schema-v1 records are unchanged.
+Persist yielded results with the history API below. Existing schema-v1 records
+retain their meaning; history introduces separate schema-v1 record tags.
+Application version remains `0.1.0` under Unreleased pending coordinated release
+validation; milestone targets do not publish or tag a release.
 
 The implementation uses pinned aiohttp/aiohttp-socks/python-socks adapters for
 retry control, DNS and socket integration. Re-run transport acceptance when
@@ -223,6 +225,96 @@ if that executable is unavailable. No curl engine is enabled: future optional
 curl compatibility must use a separate engine/version/protocol identity,
 request accounting and TLS/DNS/connection settings, with its own offline
 acceptance. Historical missing curl settings remain unknown.
+
+### Durable history API
+
+`aioproxycheck.history.RunHistory` creates an exclusive `runs/<run_id>/`
+containing `manifest.json`, `observations.jsonl`, `summary.json` and `run.log`.
+Supply a fresh opaque run ID (for example `"run-" + uuid4().hex`); an existing
+run directory is rejected without changing any previous files. This API is
+available to package callers; the legacy CLI retains its documented output
+files. Discovery scheduling and validated resume are separate roadmap tasks.
+
+```python
+from uuid import uuid4
+from aioproxycheck import RunConfig, Probe
+from aioproxycheck.history import RunHistory
+from aioproxycheck.transport import Endpoint, Transport, TransportSettings
+
+# loaded_pool is returned by await sources.load_pool(...).
+settings = TransportSettings(retries=1)
+endpoints = (Endpoint("https://echo.example.com/ip"),)
+config = RunConfig(
+    run_id="run-" + uuid4().hex,
+    proxy_ids=tuple(p.proxy_id for p in loaded_pool.snapshot.proxies),
+    endpoints=tuple(e.origin for e in endpoints),
+)
+history = await RunHistory.create(
+    "runs", config, loaded_pool.snapshot,
+    settings=settings, endpoints=endpoints, queue_size=64,
+)
+async with history:
+    for index, private_url in enumerate(loaded_pool.routing_urls):
+        async with Transport(private_url, settings) as transport:
+            probe = Probe(
+                run_id=config.run_id, probe_id=f"probe-{index}",
+                proxy_id=transport.proxy.proxy_id, endpoint=endpoints[0].origin,
+                endpoint_id=endpoints[0].endpoint_id,
+            )
+            async for result in transport.probe(probe, endpoints):
+                await history.append(result)
+```
+
+History normalizes `RunConfig` to the supplied effective transport policy,
+engine/version and pool identity; `history.manifest.config` is the resulting
+configuration. Proxy IDs must match the snapshot in order, including duplicates.
+The manifest records the public source snapshot, application/schema/dependency
+versions, endpoint strategy, origins and opaque target IDs, verified TLS,
+DNS/protocol/family/connection policy, timeouts, response limits and retries.
+Input fingerprints cover source locators and exact input bytes. Settings
+fingerprints exclude run ID/pool assignments and include the complete public
+transport policy, including target identity. Public labels/IDs are caller-chosen
+nonsecret identifiers. Private routing/source URLs, target paths/queries,
+account references, exception text and response bodies are never serialized.
+
+The append-only journal uses schema-v1 `journal_attempt` envelopes: sequence,
+`Attempt`, optional `Observation`, retry eligibility and endpoint-local retry
+number. The attempt and observation share one newline-terminated record.
+Each awaited append returns only after flush and `fsync`; it is the producer's
+backpressure barrier before issuing another request. The queue defaults to 64
+results plus one active disk write. Callers must bound producer concurrency and
+await appends, rather than spawning unlimited producer tasks. Temporary SQLite
+identity indexes keep deduplication/counting on disk; they are not authoritative
+run artifacts and no dependency is added. Duplicate attempt IDs, mismatched
+run/proxy/transport/target identities and sequence gaps are rejected.
+
+Normal context exit drains accepted writes, appends a durable `journal_end`
+record and atomically replaces the manifest/derived summary with `completed`.
+Exceptional/cancelled exit records `interrupted` and a safe stop reason; explicit
+`await history.close(disposition="interrupted", stop_reason="cancelled")` is
+also supported. Cancellation during append/close drains owned writes before
+propagating. Persist `TransportCancelledError.result` when handling a cancelled
+in-flight request: its outcome remains unknown, never a successful/failed
+request or an independent IP assignment. Unknown attempts force interruption.
+No resume, reissue, tail truncation or repair occurs in this API.
+
+`rebuild_summary(run_directory)` reads the manifest and streams the journal,
+ignoring cached `summary.json`. It returns `RebuiltHistory(summary, issues,
+valid_records)` without changing files. Summary counts distinguish logical
+probes, actual successful/failed/unknown attempts and unique canonical egress
+IPs. It stops at the first invalid/duplicate/out-of-order/oversized record;
+reports are explicitly partial. A final line without a newline is
+`truncated_tail`, even if it parses as JSON. A run without terminal evidence is
+an interrupted snapshot with `missing_terminal_record` and unknown end time
+and duration; a still-active writer's running manifest is not proof of a clean
+finish. The terminal record can confirm completion despite a stale running
+manifest after a crash. A known terminal-write failure recorded in an
+interrupted manifest instead yields `completion_not_confirmed`. Writer failures
+fail waiting producers and close, and never report an acknowledged completion.
+On storage failure even interruption metadata may be unwritable; the error and
+surviving journal prefix remain the evidence. Durability assumes a filesystem
+that honors `fsync` and atomic replacement; no exactly-once network execution
+or recovery of unpersisted in-flight requests is claimed.
 
 ## Usage
 
