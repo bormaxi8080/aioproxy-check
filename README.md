@@ -71,6 +71,80 @@ actual attempts, successful/failed/unknown outcomes and unique observed IPs
 separately. None of these counts establishes independent assignments or a
 complete provider pool.
 
+### Bounded repeat and timed discovery
+
+`aioproxy discover` uses the shared transport and durable run journal. Supply
+local/stdin pool input, explicit echo endpoints and an actual-request budget.
+Use `--plan` first to inspect the effective schedule without opening a network
+session or creating files. Preview reads local input; URL source downloads are
+not supported by this command. These examples illustrate configuration only;
+running discovery requires authorization for the chosen targets and budget.
+
+```bash
+aioproxy discover /private/input/proxies.txt --endpoint https://echo.example.com/ip \
+  --profile repeat --rounds 100 --interval 2 --concurrency 10 --rps 5 \
+  --max-requests 500 --plan
+aioproxy discover /private/input/proxies.txt --endpoint https://echo.example.com/ip \
+  --endpoint https://second.example.com/ip --endpoint-strategy verify \
+  --profile timed --duration 1800 --interval 30 --full-sweep-interval 300 \
+  --sentinel-count 2 --expected-rotation 600 --rotation-behavior time \
+  --max-requests 500 --plan
+```
+
+Repeat runs perform `--rounds` full sweeps. Timed runs require `--duration`,
+start with a full sweep and keep `--full-sweep-interval` mandatory even when
+the first `--sentinel-count` input entries are sampled more frequently at
+`--interval`. With zero sentinels only full sweeps run. Duplicate input entries
+remain separate scheduling entries. `--pilot-rounds` adds initial full pilot
+sweeps; pilots consume the same duration, RPS and request budget. Pilot rounds
+do not replace the scheduled full sweeps or qualify as no-growth windows.
+
+Concurrency bounds active iterator/request work. Entries get a first attempt
+before any entry advances its retry or secondary-endpoint turn in each sweep.
+Global `--rps` spaces **all** engine calls; `--max-requests` includes retries,
+all echo services and pilots, including failed calls. `alternate` stops on the
+first successful service after configured retries/fallback; `verify` visits
+every service and preserves differing valid IPs under request rotation.
+The budget can stop partway through a sweep or service verification.
+
+Intervals use sweep start times, and slow timed sweeps skip missed ticks without
+catchup bursts. Duration stops admission of new requests, then drains admitted
+calls under their transport timeouts. Runtime can therefore exceed the sampling
+duration. Connect/read/total timeouts, retries/backoff, response size, IP family
+and fresh/reused connection policy have explicit CLI options; see
+`aioproxy discover --help`. TLS verification and explicit proxy routing remain
+enabled. Geolocation and domain checks do not run in this scheduler.
+
+`--rotation-behavior unknown|time|connection|session` records the experiment's
+assumption separately from `--connection-policy fresh|reuse`. A fresh connection
+does not establish a new independent assignment under time rotation. Session
+behavior requires a nonsecret `--session-label` describing the session already
+configured in the private pool; the checker does not generate session credentials
+or call provider rotation APIs. `--expected-rotation` is optional configuration
+in seconds, with no built-in ten-minute provider rule or inferred independence.
+
+Optional `--no-growth-sweeps N` requires a positive `--min-duration` and at least
+`--min-full-windows` (default two) distinct full observation windows. At least
+that many complete window durations must also elapse before no-growth stopping. Windows
+use `--expected-rotation` when provided, otherwise the full-sweep interval for
+timed runs or interval for repeat runs. Only sweeps with a successful egress
+observation for every entry qualify. Growth is tracked per input entry, includes
+sentinel discoveries since the preceding full sweep, and resets the quiet count;
+failed or partial sweeps cannot establish no growth. Explicit duration/request/
+round limits still stop the run even when the minimum window conditions are unmet.
+No-growth and sentinel stability never establish complete provider inventory.
+
+Without `--plan`, the command creates a unique `.local/runs/run-...` directory
+(override with `--history-root`). The schema-v1 manifest has an optional tagged
+`discovery` contract included in its settings fingerprint; older manifests
+without that field retain their original fingerprint/meaning. The terminal
+journal and rebuilt summary retain `rounds`, `duration`, `max_requests` or
+`no_growth` as the stop reason. JSON stdout also reports actual attempts, per-entry
+counts, started/successful full sweeps and sampled/elapsed observation windows,
+with `independent_assignments: null` and
+`completeness: "observed_sample_only"`. Preview and normal artifacts omit private
+proxy credentials and echo URL paths/queries. Validated resume is separate work.
+
 ### Pool inputs and provenance
 
 The installed CLI and both list-checking legacy scripts accept an arbitrary

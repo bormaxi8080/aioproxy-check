@@ -4,6 +4,16 @@
 
 ### Added
 
+- Bounded `aioproxy discover` repeat/timed profiles with local/stdin input,
+  request-free plan preview, explicit rounds/duration/interval/concurrency/RPS
+  and actual-request limits shared across pilots, retries and echo endpoints.
+  Fair per-entry attempt turns, optional sentinels and mandatory periodic full
+  sweeps retain distinct time/connection/configured-session sampling semantics.
+  Optional no-growth stopping requires minimum elapsed time and distinct full
+  observation windows; failures cannot establish no growth or pool completeness.
+  Manifests fingerprint the optional discovery settings, terminal history records
+  the stop reason, and stdout reports observed counts without claiming independent
+  assignments. Deadlines stop admission and drain calls under transport timeouts.
 - Exclusive per-run manifests, append-only attempt/observation envelopes and
   derived summaries through the package history API. Each append is fsynced;
   bounded writer backpressure drains accepted results on cancellation and fails
@@ -13,8 +23,8 @@
   explicit completed/interrupted dispositions, safe stop reasons and visible
   missing-terminal, truncated-tail, corruption and unconfirmed-write evidence.
   Cached summaries are rebuildable. No credentials, secret-bearing URLs or
-  external error text enter history artifacts; legacy CLI scheduling/resume
-  remain separate work.
+  external error text enter history artifacts; legacy report formats remain
+  separate and validated resume remains planned.
 - Generic local-path/stdin and explicitly scoped read-only HTTP(S) pool inputs,
   private JSON source configuration and public `--inspect-input` snapshots.
   Source/line membership and cross-source duplicate diagnostics preserve order;

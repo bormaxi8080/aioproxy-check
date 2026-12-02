@@ -24,6 +24,7 @@ from .contracts import (Attempt, Observation, Record, RunConfig, RunSummary,
                         _choice, _endpoint, _require, _token, _utc, _duration)
 from .sources import PoolSnapshot, _digest, _fingerprint
 from .transport import AttemptResult, Endpoint, TransportSettings
+from .runner import DiscoverySettings
 
 MAX_JOURNAL_LINE_BYTES = 65536
 
@@ -88,6 +89,7 @@ class RunManifest(Record):
     settings_fingerprint: str
     started_at: datetime
     disposition: str = "running"
+    discovery: DiscoverySettings | None = None
 
     def _validate(self):
         _token(self.software_version)
@@ -103,20 +105,28 @@ class RunManifest(Record):
                  and self.config.timeout_seconds == self.policy.total_timeout)
         modes = {p.dns_mode for p in self.pool.proxies}
         _require(self.config.dns_mode == (next(iter(modes)) if len(modes) == 1 else None))
+        if self.discovery is not None:
+            _require(self.config.concurrency == self.discovery.concurrency
+                     and self.config.max_requests == self.discovery.max_requests)
         for value in (self.input_fingerprint, self.settings_fingerprint):
             _digest(value)
         _require(self.input_fingerprint == _input_fingerprint(self.pool)
-                 and self.settings_fingerprint == _settings_fingerprint(self.config, self.policy))
+                 and self.settings_fingerprint == _settings_fingerprint(self.config, self.policy, self.discovery))
 
 
 def _input_fingerprint(pool):
     return _fingerprint([[s.source_id, s.locator_fingerprint, s.raw_fingerprint] for s in pool.sources])
 
 
-def _settings_fingerprint(config, policy):
-    return _fingerprint([{
+def _settings_fingerprint(config, policy, discovery=None):
+    parts = [{
         k: v for k, v in config.to_dict().items() if k not in {"run_id", "pool_id", "proxy_ids"}
-    }, policy.to_dict()])
+    }, policy.to_dict()]
+    # Existing schema-v1 history keeps its original fingerprint. The optional
+    # tagged discovery contract adds settings without redefining old records.
+    if discovery is not None:
+        parts.append(discovery.to_dict())
+    return _fingerprint(parts)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -324,7 +334,7 @@ class RunHistory:
     @classmethod
     async def create(cls, root, config: RunConfig, pool: PoolSnapshot, *,
                      settings: TransportSettings, endpoints: tuple[Endpoint, ...],
-                     endpoint_strategy="alternate", queue_size=64):
+                     endpoint_strategy="alternate", queue_size=64, discovery=None):
         try:
             _require(type(config) is RunConfig and type(pool) is PoolSnapshot
                      and type(settings) is TransportSettings and type(queue_size) is int and queue_size > 0)
@@ -348,7 +358,8 @@ class RunHistory:
                 run_id=config.run_id, config=normalized, pool=pool, policy=policy,
                 software_version=version("aioproxy-check"), started_at=datetime.now(timezone.utc),
                 input_fingerprint=_input_fingerprint(pool),
-                settings_fingerprint=_settings_fingerprint(normalized, policy))
+                discovery=discovery,
+                settings_fingerprint=_settings_fingerprint(normalized, policy, discovery))
             # No user-controlled path escapes; a collision is an error, never reuse.
             _require(config.run_id not in {".", ".."})
         except (ValueError, TypeError, AttributeError):
