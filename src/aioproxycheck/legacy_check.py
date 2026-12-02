@@ -15,8 +15,9 @@ import aiohttp
 from colorama import Fore, Style, init as colorama_init
 from tqdm import tqdm
 
+from .domains import DomainCriteria, DomainTransport, run_domain_checks, select_targets
 from .geo import GeoCache, GeoEnricher, GeoSettings
-from .proxy_parser import load_domains, normalize_proxy, select_domains
+from .proxy_parser import load_domains, normalize_proxy
 from .sources import add_source_arguments, load_cli_pool
 from .utils import (ConfigurationError, SafeArgumentParser, format_error, get_ssl_context,
                    public_proxy, public_url, run_cli, validate_check_url)
@@ -189,6 +190,10 @@ def parse_args():
         default="domains.json",
         help="Path to domains JSON file for --check-domains (default: domains.json)",
     )
+    parser.add_argument("--domain-seed", type=int, help="Reproduce random domain selection")
+    parser.add_argument("--domain-expected-status", type=int, action="append",
+                        help="Accepted HTTP status; repeat to replace default 2xx criteria")
+    parser.add_argument("--domain-contains", help="Required response substring; stored only as a hash")
     parser.add_argument(
         "--domain-results-file",
         default=DOMAIN_RESULTS_FILE,
@@ -314,112 +319,11 @@ async def check_proxy(
             return {"status": False, "message": format_error(error), "proxy": identity}
 
 
-async def check_domain_with_proxy(
-    proxy: str,
-    domain: str,
-    session: aiohttp.ClientSession,
-    semaphore: asyncio.Semaphore,
-):
-    """Check whether a domain opens through a working proxy."""
-    identity = public_proxy(proxy)
-    proxy_scheme = proxy.split("://", 1)[0].lower() if "://" in proxy else "http"
-    is_socks_proxy = proxy_scheme in {"socks4", "socks5"}
-    urls = [f"https://{domain}", f"http://{domain}"]
-
+async def check_domain_with_proxy(proxy, domain, session, semaphore):
+    """Compatibility helper; domain checks own an explicit verified proxy route."""
     async with semaphore:
-        for url in urls:
-            try:
-                if is_socks_proxy:
-                    if ProxyConnector is None:
-                        return {
-                            "status": False,
-                            "proxy": identity,
-                            "domain": public_url(f"https://{domain}").removeprefix("https://"),
-                            "url": public_url(url),
-                            "status_code": None,
-                            "message": (
-                                "SOCKS proxy support requires aiohttp-socks package. "
-                                "Install dependencies from requirements.txt"
-                            ),
-                        }
-                    connector = ProxyConnector.from_url(proxy)
-                    async with aiohttp.ClientSession(
-                        connector=connector,
-                        timeout=session.timeout,
-                    ) as socks_session:
-                        async with socks_session.get(url=url, ssl=get_ssl_context()) as response:
-                            return {
-                                "status": response.status < 500,
-                                "proxy": identity,
-                                "domain": public_url(f"https://{domain}").removeprefix("https://"),
-                                "url": public_url(url),
-                                "status_code": response.status,
-                                "message": f"HTTP {response.status}",
-                            }
-                async with session.get(url=url, proxy=proxy, ssl=get_ssl_context()) as response:
-                    return {
-                        "status": response.status < 500,
-                        "proxy": identity,
-                        "domain": public_url(f"https://{domain}").removeprefix("https://"),
-                        "url": public_url(url),
-                        "status_code": response.status,
-                        "message": f"HTTP {response.status}",
-                    }
-            except (
-                aiohttp.ClientError,
-                asyncio.TimeoutError,
-                ssl.SSLError,
-                SocksProxyError,
-                OSError,
-            ) as error:
-                last_error = error
-            except ValueError:
-                raise ConfigurationError("Invalid proxy or target configuration.") from None
-
-        return {
-            "status": False,
-            "proxy": identity,
-            "domain": public_url(f"https://{domain}").removeprefix("https://"),
-            "url": public_url(urls[-1]),
-            "status_code": None,
-            "message": format_error(last_error),
-        }
-
-
-async def run_domain_checks(proxies, domains, max_concurrency: int, output_file: Path):
-    """Run domain checks for working proxies and save JSON Lines results."""
-    if not proxies or not domains:
-        return []
-
-    results = []
-    semaphore = asyncio.Semaphore(max_concurrency)
-    connector = aiohttp.TCPConnector(
-        limit=max_concurrency,
-        limit_per_host=max_concurrency,
-    )
-    client_timeout = aiohttp.ClientTimeout(total=TIMEOUT)
-
-    async with aiohttp.ClientSession(connector=connector, timeout=client_timeout) as session:
-        checks = [(proxy, domain) for proxy in proxies for domain in domains]
-        batch_size = max(max_concurrency * 10, max_concurrency)
-        with tqdm(total=len(checks), desc="Domain checks") as progress:
-            for start in range(0, len(checks), batch_size):
-                batch = checks[start:start + batch_size]
-                tasks = [
-                    asyncio.create_task(check_domain_with_proxy(proxy, domain, session, semaphore))
-                    for proxy, domain in batch
-                ]
-                for task in asyncio.as_completed(tasks):
-                    result = await task
-                    results.append(result)
-                    progress.update(1)
-
-    with open(output_file, "w", encoding="utf-8") as file_obj:
-        for result in results:
-            file_obj.write(json.dumps(result, ensure_ascii=False, sort_keys=True))
-            file_obj.write("\n")
-
-    return results
+        async with DomainTransport(proxy) as transport:
+            return await transport.diagnose(domain)
 
 
 async def run_iteration(
@@ -539,12 +443,20 @@ async def main():
     if ProxyConnector is None and any(proxy.startswith("socks") for proxy in proxy_list):
         raise ConfigurationError("SOCKS proxy support requires aiohttp-socks.")
     selected_domains = []
+    domain_selection = None
+    domain_criteria = None
     if args.check_domains is not None:
         try:
             domains = load_domains(Path(args.domains_file))
-            selected_domains = select_domains(domains, args.check_domains)
+            domain_selection = select_targets(domains, args.check_domains, seed=args.domain_seed)
+            selected_domains = domain_selection.targets
+            domain_criteria = DomainCriteria(
+                statuses=tuple(args.domain_expected_status) if args.domain_expected_status else tuple(range(200, 300)),
+                contains=args.domain_contains.encode() if args.domain_contains is not None else None)
+            if Path(args.domain_results_file).exists():
+                raise ValueError("Domain journal already exists.")
         except (OSError, UnicodeError, ValueError):
-            raise ConfigurationError("Cannot load domains; use a readable nonempty JSON list and a positive count or 'all'.") from None
+            raise ConfigurationError("Invalid domain input, selection, response criteria or journal path; use a new output path.") from None
         if not selected_domains:
             raise ConfigurationError("Domain list is empty.")
     transport_by_identity = {public_proxy(proxy): proxy for proxy in proxy_list}
@@ -646,7 +558,6 @@ async def main():
         with os.fdopen(fd, "w", encoding="utf-8") as export:
             export.write("\n".join(transport_by_identity[key] for key in sorted(all_ok_proxies)))
 
-    domain_results = []
     if args.check_domains:
         if selected_domains and all_ok_proxies:
             logger.info("%s", "=" * 50)
@@ -660,13 +571,16 @@ async def main():
                 selected_domains,
                 args.max_concurrency,
                 Path(args.domain_results_file),
+                selection=domain_selection, criteria=domain_criteria,
             )
-            domain_ok = sum(1 for result in domain_results if result["status"])
-            domain_bad = len(domain_results) - domain_ok
+            domain_ok = domain_results["successful"]
+            domain_bad = domain_results["failed"]
             logger.info("Domain OK: %s / BAD: %s", domain_ok, domain_bad)
             logger.info("Domain check results saved to %s", args.domain_results_file)
         elif args.check_domains:
-            Path(args.domain_results_file).write_text("", encoding="utf-8")
+            await run_domain_checks([], selected_domains, args.max_concurrency,
+                                    Path(args.domain_results_file), selection=domain_selection,
+                                    criteria=domain_criteria)
             logger.info(
                 "Domain checks skipped: %s working proxies, %s selected domains.",
                 len(all_ok_proxies),

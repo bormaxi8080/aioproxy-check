@@ -290,7 +290,9 @@ def load_domains(domains_file: Path):
                 if isinstance(domain, str) and domain.strip():
                     domains.append(domain.strip())
 
-    return domains
+    # Local import avoids a parser/transport import cycle.
+    from .domains import normalize_target
+    return [normalize_target(domain) for domain in domains]
 
 
 def select_domains(domains, domain_checks: str):

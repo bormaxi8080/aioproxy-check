@@ -4,6 +4,18 @@
 
 ### Added
 
+- Streamed domain diagnostics preserve normalized HTTP(S) scheme/path/query,
+  separate reachability/TLS/HTTP/content criteria and reject 403/407/429 by
+  default. Optional status and bounded substring criteria are explicit. Fixed
+  workers lazily generate pairs and fsync schema-v1 domain intents/results into
+  exclusive journals with terminal/interruption evidence and unknown outcomes.
+  Seeded selection records safe target identities for replay with original input;
+  credentials, private paths/queries, content and external errors stay out of
+  artifacts. Domain failures remain separate from egress observation failures.
+  Migration: filter new domain journals by `record_type: domain_result`, use a
+  new output path per run, and expect counters from `run_domain_checks()`.
+  Bare hosts default to HTTPS without an implicit HTTP downgrade.
+
 - Optional post-measurement `aioproxy enrich RUN` and shared deduplicated geo
   service with independent concurrency, request pacing, retry limits and bounded
   workers. Both legacy checkers defer geo until all proxy sweeps finish; provider

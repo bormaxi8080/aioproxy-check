@@ -665,8 +665,51 @@ uv run python check_proxies.py my_proxies.txt --check-domains all
 uv run python check_proxies.py my_proxies.txt \
   --check-domains 20 \
   --domains-file domains.json \
+  --domain-seed 123 --domain-expected-status 200 --domain-contains "Welcome" \
   --domain-results-file domain_check_results.jsonl
 ```
+
+Domain inputs can be bare hosts, hosts with ports/paths, or full HTTP(S) URLs.
+Bare hosts use HTTPS; explicit scheme, port, path, percent escapes and query are
+preserved. Hostnames normalize to lowercase IDNA. Credentials, fragments, invalid
+ports and malformed targets are rejected before the egress checks begin. HTTPS
+failures never trigger an automatic HTTP downgrade. Redirects, environment proxy
+routing and hidden retries remain disabled; TLS verification is required.
+
+Domain success defaults to a 2xx HTTP status. `--domain-expected-status` can be
+repeated to replace that set, and `--domain-contains` additionally requires a UTF-8
+substring in the bounded response body. A 403/407/429 fails the default criteria.
+`connection_reachable`, `tls_verified`, `status_code`, `expected_response` and
+`status` are separate facts: receiving HTTP 403 confirms an HTTP response path but does not
+pass content criteria or prove the target generated it. HTTP proxy responses
+can originate at the gateway; verified target TLS provides stronger attribution. A 407 is proxy authentication evidence and does not prove
+the target was reached. Unknown reachability/TLS/content facts are JSON null;
+HTTP has no target TLS verification. Without a substring criterion, only the
+status is evaluated; no claim about page content is made.
+
+Domain checks use a fixed worker count and generate proxy/target pairs lazily.
+The output is an exclusively created JSONL journal; choose a new filename for each
+run. It starts with `record_type: domain_run`, then has `domain_start` intents and
+`domain_result` records, and ends with `domain_terminal`. Each record is flushed
+and fsynced before proceeding. Cancellation retains completed results and marks
+in-flight outcomes unknown; a missing terminal, unmatched intent or truncated
+last line means incomplete evidence. There is no automatic domain resume or tail
+repair. These records have their own schema-v1 tags and never enter the egress
+observation journal or change proxy/egress failure counts.
+
+The run header records an automatically generated or supplied `--domain-seed`,
+selection mode, selected opaque target IDs/origins, response criteria and transport
+settings. Reproduce random selection with the same original ordered domain input,
+count and seed. Actual paths, queries, response bodies and substring values stay
+private; target IDs and substring hashes let you verify the same original input.
+Keep the source file for replay. Seeds reproduce selection, not provider routing
+or concurrent completion order. Public result URLs contain only the origin.
+
+Migration: consumers of the older untagged JSONL should now filter for
+`record_type == "domain_result"`; the package `run_domain_checks()` returns
+counters instead of retaining a result list. Existing journals are never replaced.
+Application version stays Unreleased until the coordinated release boundary;
+the existing egress/history schema is unchanged.
 
 ## Options
 
@@ -686,7 +729,10 @@ uv run python check_proxies.py my_proxies.txt \
 - `--geo-negative-ttl`: transient negative cache TTL in seconds. Default: `60`; `0` disables reuse.
 - `--check-domains`: after the main proxy check, test working proxies against `N` random domains or `all` domains from the domains file.
 - `--domains-file`: JSON file for domain checks. Default: `domains.json`.
-- `--domain-results-file`: JSON Lines output for domain check results. Default: `domain_check_results.jsonl`.
+- `--domain-results-file`: new, exclusive JSONL journal path. Default: `domain_check_results.jsonl`.
+- `--domain-seed`: integer seed for reproducible random target selection.
+- `--domain-expected-status`: accepted HTTP status (repeatable); default: 2xx.
+- `--domain-contains`: required UTF-8 response substring; default: status-only evaluation.
 
 ## Proxy Line Formats
 
@@ -749,7 +795,7 @@ in the returned proxy list. The legacy `load_proxy_file()` return value remains
 - `bad_proxies.txt`: proxies that never succeeded, with fail count, last error, and last check time.
 - `actions.log`: detailed run log.
 - `geo_ip_cache.json`: timestamped atomic IP-to-country/negative cache when geolocation is enabled.
-- `domain_check_results.jsonl`: one JSON object per proxy/domain check when `--check-domains` is used.
+- `domain_check_results.jsonl`: tagged domain run/intents/results/terminal journal when `--check-domains` is used.
 
 ## CLI safety and exit status
 
@@ -827,11 +873,10 @@ proxy-23456789abcdef01 http://proxy-c.example:3128 | Fails: 1 | Last error: Time
 proxy-3456789abcdef012 http://proxy-d.example:8080 | Fails: 1 | Last error: ClientResponseError | Last check: 2026-05-08 23:15:01
 ```
 
-Example `domain_check_results.jsonl`:
+Example domain result fields from `domain_check_results.jsonl` (identities and timing omitted):
 
 ```json
-{"domain": "example.com", "message": "HTTP 200", "proxy": "proxy-0123456789abcdef http://proxy-a.example:8080", "status": true, "status_code": 200, "url": "https://example.com"}
-{"domain": "example.org", "message": "TimeoutError", "proxy": "proxy-123456789abcdef0 socks5://proxy-b.example:1080", "status": false, "status_code": null, "url": "http://example.org"}
+{"schema_version": 1, "record_type": "domain_result", "endpoint_id": "endpoint-0123456789abcdef", "connection_reachable": true, "tls_verified": true, "message": "HTTP 403", "status": false, "status_code": 403, "expected_response": false, "error_stage": "http", "url": "https://example.com"}
 ```
 
 ## Legacy Scripts
