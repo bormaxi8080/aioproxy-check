@@ -7,21 +7,20 @@ import ssl
 from pathlib import Path
 
 import aiohttp
-import certifi
 
 from proxy_parser import load_proxy_file
-from utils import DEFAULT_CHECK_URL, get_starship
+from utils import (DEFAULT_CHECK_URL, ConfigurationError, SafeArgumentParser,
+                   get_ssl_context, get_starship, public_url, run_cli, validate_check_url)
 
 PROXY_DIR = Path("proxy")
 PROXY_TYPES = ("http", "socks4", "socks5")
 GEOLOOKUP_URL = "https://ipwho.is/{ip}"
 TIMEOUT = 5
-ssl_ctx = ssl.create_default_context(cafile=certifi.where())
 
 
 def parse_args():
     """Parse CLI args."""
-    parser = argparse.ArgumentParser(
+    parser = SafeArgumentParser(
         description="Check proxies from proxy/<file_name>.",
     )
     parser.add_argument("proxy_file_name", help="Proxy list file name inside proxy/ folder")
@@ -61,8 +60,8 @@ async def main():
     """Run proxy checks from a file and print aggregate results."""
     args = parse_args()
     if args.iterations < 1:
-        print("Iterations must be >= 1")
-        return
+        raise ConfigurationError("Iterations must be >= 1.")
+    validate_check_url(args.check_url)
 
     tasks = []
     total_oks = 0
@@ -71,10 +70,16 @@ async def main():
 
     proxy_file_path = PROXY_DIR / Path(args.proxy_file_name).name
 
-    proxy_list, skipped_lines = load_proxy_file(proxy_file_path, args.proxy_type)
+    try:
+        proxy_list, skipped_lines = load_proxy_file(proxy_file_path, args.proxy_type)
+    except (OSError, UnicodeError):
+        raise ConfigurationError("Cannot read proxy input file.") from None
+    if not proxy_list:
+        raise ConfigurationError("Proxy list is empty.")
+    get_ssl_context()
 
     print(f"Loaded {len(proxy_list)} proxies from {proxy_file_path} (proxy_type={args.proxy_type})")
-    print(f"Check URL: {args.check_url}")
+    print(f"Check URL: {public_url(args.check_url)}")
     if skipped_lines:
         print(f"Skipped {skipped_lines} non-proxy lines (headers/comments/empty).")
 
@@ -140,7 +145,7 @@ async def resolve_country_for_ip(ip: str, session: aiohttp.ClientSession) -> str
     try:
         async with session.get(
             url=GEOLOOKUP_URL.format(ip=ip),
-            ssl=ssl_ctx,
+            ssl=get_ssl_context(),
             timeout=TIMEOUT,
         ) as response:
             data = await response.json()
@@ -158,7 +163,5 @@ async def resolve_country_for_ip(ip: str, session: aiohttp.ClientSession) -> str
     return "N/A"
 
 
-# Not used in Python 3.10 or later
-# asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-asyncio.run(main())
+if __name__ == "__main__":
+    raise SystemExit(run_cli(main))

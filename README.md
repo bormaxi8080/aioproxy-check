@@ -164,18 +164,51 @@ in the returned proxy list. The legacy `load_proxy_file()` return value remains
 
 ## Output Files
 
-`check_proxies.py` writes these files in the project root:
+`check_proxies.py` writes these files in the current working directory:
 
 - `ok_proxies_with_ip.txt`: working proxies with all observed egress IPs and country codes when geolocation is enabled.
-- `ok_proxies.txt`: working proxies only.
+- `ok_proxies.txt`: public identities of working proxies only (not reusable connection URLs).
 - `bad_proxies.txt`: proxies that never succeeded, with fail count, last error, and last check time.
 - `actions.log`: detailed run log.
 - `geo_ip_cache.json`: append-only IP-to-country cache when geolocation is enabled.
 - `domain_check_results.jsonl`: one JSON object per proxy/domain check when `--check-domains` is used.
 
+## CLI safety and exit status
+
+Importing any checker module or running any entry script with `--help` does not
+configure logging, create/truncate `actions.log`, read input lists or run checks.
+The main CLI initializes its log only after validating configuration and inputs.
+
+All three scripts return `0` for a completed run or help, `2` for invalid
+arguments/configuration/input, `1` for startup or execution failure, and `130` for
+keyboard interruption. A completed run can contain failed probes, including all
+probes failing; exit status describes execution, not proxy health. Invalid input
+and domain configuration fail before measurements and cannot produce a successful
+final summary. Failures while writing output return nonzero and may leave partial
+files; existing output from an earlier run is not evidence of this run's success.
+
+Migration: console output, normal text reports, helper result dictionaries and
+JSON Lines now use `proxy-<16 hex digits> scheme://host:port`. The ID hashes the
+canonical private connection URL, so distinct credentials remain distinct public
+identities. These IDs describe gateways, not observed egress IPs. URL origins in
+diagnostics omit userinfo, paths, queries and fragments. External exception text,
+headers and response reason phrases are replaced by safe error types/HTTP codes.
+
+Normal reports no longer contain reusable authenticated proxy URLs. To export
+working connection URLs explicitly, choose a new private, ignored path:
+
+```bash
+uv run python check_proxies.py my_proxies.txt --export-credentials .local/working-proxies.txt
+```
+
+The parent directory must exist. The export is created exclusively with mode
+`0600`; an existing destination is never overwritten. This is the only output
+intended to contain proxy credentials. Keep it private and out of Git. Consumers
+of old `ok_proxies.txt` connection lists should migrate to this explicit export.
+
 ## Result
 
-Example console output:
+Example console output (illustrative public IDs):
 
 ```text
 Loaded 4 proxies from proxy/my_proxies.txt (default_type_for_scheme_less=http)
@@ -187,10 +220,10 @@ Loaded 0 geo cache entries.
 Iteration 1: 100%|##########| 4/4 [00:02<00:00,  1.80it/s]
 Resolving geolocation for 2 new IPs (rate=5.00 req/s, est ~0.0 min)
 Geo lookup: 100%|##########| 2/2 [00:01<00:00,  1.53it/s]
-OK: http://user:pass@proxy-a.example:8080 -> IP: 203.0.113.10 (US)
-OK: socks5://proxy-b.example:1080 -> IP: 198.51.100.25 (DE)
-BAD: http://proxy-c.example:3128 -> TimeoutError
-BAD: http://proxy-d.example:8080 -> 403, message='Forbidden', url='https://api.myip.com'
+OK: proxy-0123456789abcdef http://proxy-a.example:8080 -> IP: 203.0.113.10 (US)
+OK: proxy-123456789abcdef0 socks5://proxy-b.example:1080 -> IP: 198.51.100.25 (DE)
+BAD: proxy-23456789abcdef01 http://proxy-c.example:3128 -> TimeoutError
+BAD: proxy-3456789abcdef012 http://proxy-d.example:8080 -> ClientResponseError
 Iteration 1 summary: OK: 2 (50%) / BAD: 2 (50%)
 Appended 2 geo cache entries to geo_ip_cache.json
 ==================================================
@@ -208,22 +241,22 @@ Never-successful proxies saved to bad_proxies.txt
 Example `ok_proxies_with_ip.txt`:
 
 ```text
-http://user:pass@proxy-a.example:8080 -> 203.0.113.10 (US)
-socks5://proxy-b.example:1080 -> 198.51.100.25 (DE)
+proxy-0123456789abcdef http://proxy-a.example:8080 -> 203.0.113.10 (US)
+proxy-123456789abcdef0 socks5://proxy-b.example:1080 -> 198.51.100.25 (DE)
 ```
 
 Example `bad_proxies.txt`:
 
 ```text
-http://proxy-c.example:3128 | Fails: 1 | Last error: TimeoutError | Last check: 2026-05-08 23:15:00
-http://proxy-d.example:8080 | Fails: 1 | Last error: 403, message='Forbidden', url='https://api.myip.com' | Last check: 2026-05-08 23:15:01
+proxy-23456789abcdef01 http://proxy-c.example:3128 | Fails: 1 | Last error: TimeoutError | Last check: 2026-05-08 23:15:00
+proxy-3456789abcdef012 http://proxy-d.example:8080 | Fails: 1 | Last error: ClientResponseError | Last check: 2026-05-08 23:15:01
 ```
 
 Example `domain_check_results.jsonl`:
 
 ```json
-{"domain": "example.com", "message": "OK", "proxy": "http://user:pass@proxy-a.example:8080", "status": true, "status_code": 200, "url": "https://example.com"}
-{"domain": "example.org", "message": "TimeoutError", "proxy": "socks5://proxy-b.example:1080", "status": false, "status_code": null, "url": "http://example.org"}
+{"domain": "example.com", "message": "HTTP 200", "proxy": "proxy-0123456789abcdef http://proxy-a.example:8080", "status": true, "status_code": 200, "url": "https://example.com"}
+{"domain": "example.org", "message": "TimeoutError", "proxy": "proxy-123456789abcdef0 socks5://proxy-b.example:1080", "status": false, "status_code": null, "url": "http://example.org"}
 ```
 
 ## Legacy Scripts
@@ -236,10 +269,16 @@ uv run python aioproxy_check.py my_proxies.txt --proxy-type socks4
 uv run python aioproxy_check.py my_proxies.txt --iterations 3 --no-resolve-location
 ```
 
-`aioproxy_check_forwarded.py` is a small manual script for repeatedly checking one forwarded proxy configured inside the file.
+`aioproxy_check_forwarded.py` repeatedly checks a forwarded proxy supplied with
+`--proxy` or the `AIOPROXY_FORWARDED_PROXY` environment variable. The no-argument
+invocation remains supported when that environment variable is configured; an
+unset variable now fails with exit `2` rather than checking a placeholder.
+`--requests` defaults to `500`. All legacy filename-based invocations above remain
+supported. Importing either legacy module is harmless.
 
 ```bash
-uv run python aioproxy_check_forwarded.py
+uv run python aioproxy_check_forwarded.py  # configured environment variable
+uv run python aioproxy_check_forwarded.py --proxy http://proxy.example.com:8080 --requests 3
 ```
 
 ## Tests

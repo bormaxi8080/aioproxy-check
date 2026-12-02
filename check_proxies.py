@@ -5,16 +5,19 @@ import asyncio
 import ipaddress
 import json
 import logging
+import math
+import os
 import ssl
 from datetime import datetime
 from pathlib import Path
 
 import aiohttp
-import certifi
 from colorama import Fore, Style, init as colorama_init
 from tqdm import tqdm
 
 from proxy_parser import load_domains, load_proxy_file, normalize_proxy, select_domains
+from utils import (ConfigurationError, SafeArgumentParser, format_error, get_ssl_context,
+                   public_proxy, public_url, run_cli, validate_check_url)
 
 try:
     from aiohttp_socks import ProxyConnector
@@ -46,27 +49,7 @@ GEO_RETRY_BACKOFF = 1.0                        # Base geolocation retry delay in
 GEO_RPS = 5.0                                  # Rate limit for geolocation requests per second
 # ------------------------------------------------------
 
-# Initialize colorama for colored console output
-colorama_init(autoreset=True)
-
-# Create SSL context using certifi CA bundle
-ssl_ctx = ssl.create_default_context(cafile=certifi.where())
-
-# Configure logger
 logger = logging.getLogger("ProxyChecker")
-logger.setLevel(logging.DEBUG)
-
-# File logging (detailed)
-file_handler = logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8")
-file_handler.setLevel(logging.DEBUG)
-file_formatter = logging.Formatter(
-    "%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
-)
-file_handler.setFormatter(file_formatter)
-
-# Console logging (colored)
-console_handler = logging.StreamHandler()
-console_handler.setLevel(logging.INFO)
 
 
 class ColorFormatter(logging.Formatter):
@@ -84,17 +67,31 @@ class ColorFormatter(logging.Formatter):
         return f"{color}{super().format(record)}{Style.RESET_ALL}"
 
 
-console_formatter = ColorFormatter("%(message)s")
-console_handler.setFormatter(console_formatter)
-
-# Attach handlers to logger
-logger.addHandler(file_handler)
-logger.addHandler(console_handler)
+def configure_logging():
+    """Own and close only this CLI's handlers at the explicit run boundary."""
+    colorama_init(autoreset=True)
+    for handler in list(logger.handlers):
+        if getattr(handler, "_proxy_checker_owned", False):
+            logger.removeHandler(handler)
+            handler.close()
+    file_handler = logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8")
+    file_handler.setLevel(logging.DEBUG)
+    file_handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+    ))
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    console_handler.setFormatter(ColorFormatter("%(message)s"))
+    for handler in (file_handler, console_handler):
+        handler._proxy_checker_owned = True
+        logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    logger.propagate = False
 
 
 def parse_args():
     """Parse CLI args."""
-    parser = argparse.ArgumentParser(
+    parser = SafeArgumentParser(
         description="Asynchronously check proxy list from proxy/<file_name>.",
     )
     parser.add_argument("proxy_file_name", help="Proxy list file name inside proxy/ folder")
@@ -195,6 +192,10 @@ def parse_args():
             f"(default: {DOMAIN_RESULTS_FILE})"
         ),
     )
+    parser.add_argument(
+        "--export-credentials", metavar="PATH",
+        help="Explicitly export reusable working proxy URLs with credentials (private file, mode 600)",
+    )
     return parser.parse_args()
 
 
@@ -237,12 +238,6 @@ def extract_ip_from_response(response_body: str):
     return None
 
 
-def format_error(error: BaseException) -> str:
-    """Convert exception to a non-empty, readable error message."""
-    message = str(error).strip()
-    return message if message else error.__class__.__name__
-
-
 async def check_proxy(
     proxy: str,
     check_url: str,
@@ -252,6 +247,7 @@ async def check_proxy(
     retry_backoff: float,
 ):
     """Try connecting to the check URL through the provided proxy."""
+    identity = public_proxy(proxy)
     proxy_scheme = proxy.split("://", 1)[0].lower() if "://" in proxy else "http"
     is_socks_proxy = proxy_scheme in {"socks4", "socks5"}
 
@@ -266,7 +262,7 @@ async def check_proxy(
                                 "SOCKS proxy support requires aiohttp-socks package. "
                                 "Install dependencies from requirements.txt"
                             ),
-                            "proxy": proxy,
+                            "proxy": identity,
                         }
 
                     connector = ProxyConnector.from_url(proxy)
@@ -276,7 +272,7 @@ async def check_proxy(
                     ) as socks_session:
                         async with socks_session.get(
                             url=check_url,
-                            ssl=ssl_ctx,
+                            ssl=get_ssl_context(),
                         ) as response:
                             response.raise_for_status()
                             body = await response.text()
@@ -284,7 +280,7 @@ async def check_proxy(
                     async with session.get(
                         url=check_url,
                         proxy=proxy,
-                        ssl=ssl_ctx,
+                        ssl=get_ssl_context(),
                     ) as response:
                         response.raise_for_status()
                         body = await response.text()
@@ -292,12 +288,14 @@ async def check_proxy(
             if ip is None:
                 return {
                     "status": False,
-                    "message": f"IP not found in response from {check_url}",
-                    "proxy": proxy,
+                    "message": "IP not found in check response",
+                    "proxy": identity,
                 }
-            return {"status": True, "message": {"ip": ip}, "proxy": proxy}
+            return {"status": True, "message": {"ip": ip}, "proxy": identity}
         except aiohttp.InvalidURL:
-            return {"status": False, "message": f"Invalid proxy URL: {proxy}", "proxy": proxy}
+            return {"status": False, "message": "Invalid proxy URL", "proxy": identity}
+        except ValueError:
+            raise ConfigurationError("Invalid proxy or target configuration.") from None
         except (
             aiohttp.ClientError,
             asyncio.TimeoutError,
@@ -308,7 +306,7 @@ async def check_proxy(
             if attempt < retries:
                 await asyncio.sleep(retry_backoff * (attempt + 1))
                 continue
-            return {"status": False, "message": format_error(error), "proxy": proxy}
+            return {"status": False, "message": format_error(error), "proxy": identity}
 
 
 async def check_domain_with_proxy(
@@ -318,6 +316,7 @@ async def check_domain_with_proxy(
     semaphore: asyncio.Semaphore,
 ):
     """Check whether a domain opens through a working proxy."""
+    identity = public_proxy(proxy)
     proxy_scheme = proxy.split("://", 1)[0].lower() if "://" in proxy else "http"
     is_socks_proxy = proxy_scheme in {"socks4", "socks5"}
     urls = [f"https://{domain}", f"http://{domain}"]
@@ -329,9 +328,9 @@ async def check_domain_with_proxy(
                     if ProxyConnector is None:
                         return {
                             "status": False,
-                            "proxy": proxy,
-                            "domain": domain,
-                            "url": url,
+                            "proxy": identity,
+                            "domain": public_url(f"https://{domain}").removeprefix("https://"),
+                            "url": public_url(url),
                             "status_code": None,
                             "message": (
                                 "SOCKS proxy support requires aiohttp-socks package. "
@@ -343,23 +342,23 @@ async def check_domain_with_proxy(
                         connector=connector,
                         timeout=session.timeout,
                     ) as socks_session:
-                        async with socks_session.get(url=url, ssl=ssl_ctx) as response:
+                        async with socks_session.get(url=url, ssl=get_ssl_context()) as response:
                             return {
                                 "status": response.status < 500,
-                                "proxy": proxy,
-                                "domain": domain,
-                                "url": url,
+                                "proxy": identity,
+                                "domain": public_url(f"https://{domain}").removeprefix("https://"),
+                                "url": public_url(url),
                                 "status_code": response.status,
-                                "message": response.reason,
+                                "message": f"HTTP {response.status}",
                             }
-                async with session.get(url=url, proxy=proxy, ssl=ssl_ctx) as response:
+                async with session.get(url=url, proxy=proxy, ssl=get_ssl_context()) as response:
                     return {
                         "status": response.status < 500,
-                        "proxy": proxy,
-                        "domain": domain,
-                        "url": url,
+                        "proxy": identity,
+                        "domain": public_url(f"https://{domain}").removeprefix("https://"),
+                        "url": public_url(url),
                         "status_code": response.status,
-                        "message": response.reason,
+                        "message": f"HTTP {response.status}",
                     }
             except (
                 aiohttp.ClientError,
@@ -369,12 +368,14 @@ async def check_domain_with_proxy(
                 OSError,
             ) as error:
                 last_error = error
+            except ValueError:
+                raise ConfigurationError("Invalid proxy or target configuration.") from None
 
         return {
             "status": False,
-            "proxy": proxy,
-            "domain": domain,
-            "url": urls[-1],
+            "proxy": identity,
+            "domain": public_url(f"https://{domain}").removeprefix("https://"),
+            "url": public_url(urls[-1]),
             "status_code": None,
             "message": format_error(last_error),
         }
@@ -446,7 +447,7 @@ def load_ip_location_cache(cache_file: Path):
     try:
         content = cache_file.read_text(encoding="utf-8")
     except OSError as error:
-        logger.warning("Failed to read geo cache %s: %s", cache_file, error)
+        logger.warning("Failed to read geo cache %s: %s", cache_file, format_error(error))
         return {}
 
     content = content.strip()
@@ -467,7 +468,7 @@ def load_ip_location_cache(cache_file: Path):
         try:
             value, next_idx = decoder.raw_decode(content, idx)
         except json.JSONDecodeError as error:
-            logger.warning("Failed to parse geo cache %s near pos %s: %s", cache_file, idx, error)
+            logger.warning("Failed to parse geo cache %s near pos %s: %s", cache_file, idx, format_error(error))
             break
 
         if isinstance(value, dict):
@@ -513,7 +514,7 @@ def append_ip_location_cache(cache_file: Path, previous_cache, current_cache):
                 cache_fp.write("\n")
         return len(to_append)
     except OSError as error:
-        logger.warning("Failed to append geo cache %s: %s", cache_file, error)
+        logger.warning("Failed to append geo cache %s: %s", cache_file, format_error(error))
         return 0
 
 
@@ -530,7 +531,7 @@ async def resolve_country_for_ip(
             await rate_limiter.wait()
             async with session.get(
                 url=GEOLOOKUP_URL.format(ip=ip),
-                ssl=ssl_ctx,
+                ssl=get_ssl_context(),
             ) as response:
                 response.raise_for_status()
                 data = await response.json()
@@ -560,7 +561,7 @@ async def resolve_country_for_ip(
             continue
 
         if isinstance(message, str):
-            logger.debug("Location lookup returned no country for %s: %s", ip, message)
+            logger.debug("Location lookup returned no country for %s", ip)
         return "N/A"
 
     return "N/A"
@@ -742,57 +743,36 @@ async def run_iteration(
 async def main():
     """Load proxies, run checks, and write summary output files."""
     args = parse_args()
-    if args.iterations < 1:
-        logger.error("Iterations must be >= 1.")
-        return
-    if args.max_concurrency < 1:
-        logger.error("max-concurrency must be >= 1.")
-        return
-    if args.retries < 0:
-        logger.error("retries must be >= 0.")
-        return
-    if args.retry_backoff < 0:
-        logger.error("retry-backoff must be >= 0.")
-        return
-    if args.geo_max_concurrency < 1:
-        logger.error("geo-max-concurrency must be >= 1.")
-        return
-    if args.geo_retries < 0:
-        logger.error("geo-retries must be >= 0.")
-        return
-    if args.geo_retry_backoff < 0:
-        logger.error("geo-retry-backoff must be >= 0.")
-        return
-    if args.geo_rps < 0:
-        logger.error("geo-rps must be >= 0.")
-        return
-    if args.check_domains is not None:
-        if args.check_domains != "all":
-            try:
-                domain_check_count = int(args.check_domains)
-            except ValueError:
-                logger.error("check-domains must be a positive integer or 'all'.")
-                return
-            if domain_check_count < 1:
-                logger.error("check-domains count must be >= 1.")
-                return
-    check_url_lower = args.check_url.lower()
-    if not check_url_lower.startswith(("http://", "https://")):
-        logger.error("check-url must start with http:// or https://")
-        return
-
+    for name, minimum in (
+        ("iterations", 1), ("max_concurrency", 1), ("retries", 0),
+        ("retry_backoff", 0), ("geo_max_concurrency", 1), ("geo_retries", 0),
+        ("geo_retry_backoff", 0), ("geo_rps", 0),
+    ):
+        value = getattr(args, name)
+        if (isinstance(value, float) and not math.isfinite(value)) or value < minimum:
+            raise ConfigurationError(f"{name.replace('_', '-')} must be finite and >= {minimum}.")
+    validate_check_url(args.check_url)
     proxy_file = PROXY_DIR / Path(args.proxy_file_name).name
-
-    # Load proxies from file
     try:
         proxy_list, skipped_lines = load_proxy_file(proxy_file, args.proxy_type)
-    except FileNotFoundError:
-        logger.error("Proxy file '%s' not found.", proxy_file)
-        return
-
+    except (OSError, UnicodeError):
+        raise ConfigurationError("Cannot read proxy input file.") from None
     if not proxy_list:
-        logger.error("Proxy list is empty.")
-        return
+        raise ConfigurationError("Proxy list is empty.")
+    if ProxyConnector is None and any(proxy.startswith("socks") for proxy in proxy_list):
+        raise ConfigurationError("SOCKS proxy support requires aiohttp-socks.")
+    selected_domains = []
+    if args.check_domains is not None:
+        try:
+            domains = load_domains(Path(args.domains_file))
+            selected_domains = select_domains(domains, args.check_domains)
+        except (OSError, UnicodeError, ValueError):
+            raise ConfigurationError("Cannot load domains; use a readable nonempty JSON list and a positive count or 'all'.") from None
+        if not selected_domains:
+            raise ConfigurationError("Domain list is empty.")
+    transport_by_identity = {public_proxy(proxy): proxy for proxy in proxy_list}
+    configure_logging()
+    get_ssl_context()
 
     logger.info(
         "Loaded %s proxies from %s (default_type_for_scheme_less=%s)",
@@ -800,7 +780,7 @@ async def main():
         proxy_file,
         args.proxy_type,
     )
-    logger.info("Check URL: %s", args.check_url)
+    logger.info("Check URL: %s", public_url(args.check_url))
     logger.info(
         "Concurrency=%s, retries=%s, retry_backoff=%ss",
         args.max_concurrency,
@@ -882,19 +862,14 @@ async def main():
         encoding="utf-8",
     )
 
+    if args.export_credentials:
+        # Exclusive creation prevents overwriting unrelated or public files.
+        fd = os.open(args.export_credentials, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as export:
+            export.write("\n".join(transport_by_identity[key] for key in sorted(all_ok_proxies)))
+
     domain_results = []
     if args.check_domains:
-        domains_file = Path(args.domains_file)
-        try:
-            domains = load_domains(domains_file)
-            selected_domains = select_domains(domains, args.check_domains)
-        except FileNotFoundError:
-            logger.error("Domains file '%s' not found.", domains_file)
-            selected_domains = []
-        except (json.JSONDecodeError, ValueError) as error:
-            logger.error("Failed to load domains from %s: %s", domains_file, error)
-            selected_domains = []
-
         if selected_domains and all_ok_proxies:
             logger.info("%s", "=" * 50)
             logger.info(
@@ -903,7 +878,7 @@ async def main():
                 len(selected_domains),
             )
             domain_results = await run_domain_checks(
-                sorted(all_ok_proxies.keys()),
+                [transport_by_identity[key] for key in sorted(all_ok_proxies)],
                 selected_domains,
                 args.max_concurrency,
                 Path(args.domain_results_file),
@@ -954,4 +929,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(run_cli(main))

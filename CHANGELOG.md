@@ -17,6 +17,16 @@
 
 ### Fixed
 
+- All checker modules import without running checks or configuring logging;
+  help leaves logs untouched. TLS context creation is deferred to runtime.
+- Public diagnostics and reports use stable gateway identities without proxy
+  credentials. External exception/response text is omitted; reusable authenticated
+  URLs require the explicit, exclusive mode-0600 `--export-credentials` operation.
+- Invalid CLI/configuration/input exits with status 2 before measurements;
+  startup/execution failure exits 1, and interruption exits 130. Legacy entry
+  scripts are guarded; forwarded configuration uses an environment variable or
+  CLI option. README records report migration and partial-output limits.
+
 - Proxy URL normalization is idempotent, preserves decoded percent-encoded
   credentials and validates schemes, gateway hosts, ports and credentials.
 - Structured parser results distinguish ignored lines from invalid input and
@@ -26,5 +36,6 @@
 - Parser regression fixtures use synthetic credentials and documentation hosts
   and addresses.
 
-Application version remains 0.1.0 pending the parsing/CLI correctness release
-boundary. No release or historical release dates have been invented.
+Application version remains 0.1.0 pending a coordinated release
+boundary; implementation changes remain Unreleased. No release or historical
+release dates have been invented.
