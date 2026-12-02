@@ -453,6 +453,63 @@ durable evidence of in-flight requests. Manifest additions are optional and do
 not change existing settings fingerprints. Resume metadata has its own tagged
 contract, and the child's parent hashes preserve its provenance.
 
+## Offline exact inventory report
+
+```bash
+uv run aioproxy report .local/runs/run-EXAMPLE > .local/inventory.json
+uv run aioproxy report .local/runs/run-EXAMPLE --ipv4-prefix 24 --ipv6-prefix 48
+```
+
+`report` reads a local manifest and the journal's validated prefix, ignores the
+cached summary, and prints a schema-v1 `inventory_report` JSON object on stdout.
+It performs no network requests and writes no files itself. The Python API is
+`aioproxycheck.reports.inventory_report(run_directory)`. For address iterables
+without a journal, use `aioproxycheck.analysis.observed_inventory(values)`.
+
+`observed.ipv4` and `observed.ipv6` contain numerically sorted canonical
+`addresses`, maximal inclusive `exact_ranges`, and `exact_cidrs`. Expanding the
+exact CIDRs with ordinary network iteration reproduces exactly the observed set;
+do not use `.hosts()`, which can drop observed boundary addresses. Equivalent
+IPv6 spellings deduplicate. Observation counts include repeated evidence; unique
+address counts do not. Neither is a count of independent IP assignments.
+
+`covering_groups` are separate descriptive networks (defaults IPv4 /24 and IPv6
+/64). Their unobserved addresses are not empirical pool members. The report
+retains UTC observation bounds, unknown timestamp counts, source/settings
+fingerprints, engine identity, summary disposition and `journal_issues`.
+Interrupted, active and corrupt histories yield explicitly partial prefix reports
+with exit 0; inspect disposition and issues before using them. Unreadable history
+exits 1; invalid settings or declaration input exits 2. A resumed child includes
+only its own journal, so its parent is never silently added to the observed set.
+Memory scales with unique addresses; declared networks are counted arithmetically.
+
+Optionally pass `--declared-inventory .local/declaration.json` (repeatable).
+Declarations are supplied locally and never downloaded or treated as verified
+observations. Each file has this strict tagged shape:
+
+```json
+{
+  "schema_version": 1,
+  "record_type": "declared_inventory",
+  "pool_id": "synthetic-pool",
+  "source_id": "provider-snapshot",
+  "source_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "declared_at": "2026-01-01T00:00:00Z",
+  "cidrs": ["192.0.2.0/24", "2001:db8::/32"]
+}
+```
+
+Use the run's actual public pool ID and a SHA-256 fingerprint of the declaration's
+source bytes. `source_id` is a nonsecret label; keep private URLs, paths and account
+data out of this file. The date is the UTC time of the source claim. CIDRs must
+have zero host bits. Mixed address families are supported and overlapping ranges
+count once. `declared_inventories` retains this dated provenance separately and
+reports observed unique addresses inside/outside the claim and declared addresses
+not observed. These differences do not establish provider removal or sampling
+completeness. Existing journal schemas keep their meanings; the two report-related
+record tags are additive. Application version remains 0.1.0 under Unreleased
+until the coordinated analysis/release boundary.
+
 ## Usage
 
 Proxy list files are loaded from the `proxy/` directory. For example, this command reads `proxy/my_proxies.txt`:

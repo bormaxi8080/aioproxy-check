@@ -316,12 +316,14 @@ class _Replay:
         self.db.close()
 
 
-def rebuild_summary(run_directory) -> RebuiltHistory:
+def rebuild_summary(run_directory, *, observation_sink=None) -> RebuiltHistory:
     """Read-only prefix recovery. Corruption is reported, never repaired/skipped.
 
     Even a syntactically valid final JSON object without a newline is truncated.
     A hard crash with no terminal record has an unknown end time and duration.
     Cached summary.json is deliberately never read.
+    An optional sink receives each observation only after its envelope passes
+    replay validation. It sees the same valid prefix as the returned summary.
     """
     replay = None
     try:
@@ -341,10 +343,13 @@ def rebuild_summary(run_directory) -> RebuiltHistory:
                     data = json.loads(line)
                     cls = _JOURNAL_TYPES.get(data.get("record_type"))
                     _require(cls is not None)
-                    replay.add(cls.from_dict(data))
+                    record = cls.from_dict(data)
+                    replay.add(record)
                 except (ValueError, TypeError, AttributeError, UnicodeError):
                     issues.append("invalid_journal_record")
                     break
+                if observation_sink is not None and isinstance(record, JournalAttempt) and record.observation:
+                    observation_sink(record.observation)
         if replay.end is None and not issues:
             issues.append("missing_terminal_record")
         if replay.end and replay.end.disposition == "completed" and manifest.disposition == "interrupted":

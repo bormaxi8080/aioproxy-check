@@ -50,6 +50,7 @@ class PackageTests(unittest.TestCase):
                 "asyncio.run = forbidden\n"
                 "before = tuple(logging.getLogger().handlers)\n"
                 "for name in ['aioproxycheck', 'aioproxycheck.cli', 'aioproxycheck.contracts', "
+                "'aioproxycheck.analysis', 'aioproxycheck.reports', "
                 "'aioproxycheck.proxy_parser', 'aioproxycheck.runner', 'aioproxycheck.history', 'aioproxycheck.transport', 'aioproxycheck.utils', 'aioproxycheck.legacy_check', "
                 "'aioproxycheck.legacy_simple', 'aioproxycheck.legacy_forwarded', 'aioproxycheck.__main__']:\n"
                 "    importlib.import_module(name)\n"
@@ -64,7 +65,8 @@ class PackageTests(unittest.TestCase):
                 for command in ([sys.executable, "-B", "-c", script],
                                 [str(Path(sys.executable).parent / "aioproxy"), "--help"],
                                 [sys.executable, "-B", "-m", "aioproxycheck", "--help"],
-                                [sys.executable, "-B", "-m", "aioproxycheck", "discover", "--help"]):
+                                [sys.executable, "-B", "-m", "aioproxycheck", "discover", "--help"],
+                                [sys.executable, "-B", "-m", "aioproxycheck", "report", "--help"]):
                     result = subprocess.run(command, cwd=cwd, env=env, text=True,
                                             capture_output=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stderr)
