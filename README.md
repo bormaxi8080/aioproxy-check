@@ -822,3 +822,70 @@ See [project instructions](AGENTS.md), [contributing](CONTRIBUTING.md),
 [implementation plan](docs/implementation-plan.md),
 [task specification](docs/backlog.json), and [Paperclip operations](docs/paperclip.md).
 The roadmap is planned work; its presence does not imply those features are implemented.
+
+## Importing historical curl journals
+
+`aioproxy import-curl` reads caller-supplied local JSONL without modifying the
+original. It creates an exclusive run directory under the chosen history root:
+
+```bash
+uv run aioproxy import-curl /private/input/journal.jsonl --history-root .local/imports
+uv run aioproxy report .local/imports/legacy-EXAMPLE
+uv run aioproxy compare .local/imports/legacy-A .local/imports/legacy-B
+```
+
+Each original line must end in a newline and contain exactly `row`, `iteration`,
+`endpoint`, `gateway`, `time_utc`, `duration`, `curl_code`, `http_status`, `ip` and
+`error`. Row and iteration are positive integers; time is an explicit UTC ISO
+string or null; duration is finite nonnegative seconds or null. Curl code is an
+integer; HTTP status is a three-digit string (`000` means no recorded status).
+IP/error may be null. A recorded IP must be valid and consistent with curl zero
+and a 2xx response. Equivalent IP spellings canonicalize. Missing IP with a
+nonzero curl code or HTTP error is a failed attempt; other missing outcomes
+remain unknown. Malformed rows, contradictory fields, unsupported fields,
+oversized lines and truncated tails fail the import rather than silently
+skipping evidence. A failed import can leave partial output without a committed
+manifest; keep it for local inspection and use a fresh import directory.
+
+The additive schema-v1 `legacy_curl_manifest` and `legacy_curl_row` tags are
+separate from modern history contracts. The manifest stores the exact original
+SHA-256, imported journal SHA-256, row count, import UTC time and importer version.
+It identifies the historical engine as curl, with engine version unknown.
+Original paths are omitted. Rows preserve original row/iteration, UTC time,
+duration, curl code, HTTP status and canonical IP. Public endpoint origins remain
+visible; original endpoint/gateway/error strings are represented by SHA-256
+fingerprints. Private URL paths, queries, credentials, gateway/account strings
+and external error text are omitted. Keep original files privately for raw
+forensics; hashes do not recover them.
+
+Reports validate the imported schema, sequence, journal hash and row count before
+using evidence. They work after the original file has moved or disappeared.
+Known UTC values are retained, with timestamp phase and duration clock provenance
+explicitly unknown. Historical protocol, HTTP/engine version, DNS, IP-family
+policy, connection reuse, TLS policy, retries, timeouts, concurrency, sampling,
+pool membership and run completion remain unknown. Rows count actual attempts;
+logical probe/retry grouping is unknown. Successfully reading a complete file
+does not establish that the historical experiment completed. The legacy summary
+therefore uses `disposition: unknown` and `logical_probes: null`; it does not
+change the modern `RunSummary` contract. Strict comparison rejects these unknown
+experiments; exploratory comparison preserves the metadata and exact set deltas.
+Imports cannot resume network discovery. Observations never establish provider
+removal, independent assignments or full pool completeness.
+
+For the separately authorized three-journal historical acceptance, supply three
+private files in run order and a private output root:
+
+```bash
+rtk proxy env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B scripts/accept_legacy_import.py \
+  /private/input/first.jsonl /private/input/second.jsonl /private/input/third.jsonl \
+  --output-root .local/historical-acceptance
+```
+
+The offline procedure prints aggregate evidence only: 70,012 rows per journal,
+unique counts 618/599/578, prior union 636, union 639, intersection 526 and exactly
+3 newly observed addresses in run three. It checks original hashes before/after,
+recorded fingerprints and unknown metadata. Originals and imported real address
+artifacts stay private and outside Git. Public tests use only the synthetic
+fixture under `tests/fixtures/`; temporary private paths are never a runtime or
+CI requirement. Application version remains 0.1.0 under Unreleased until the
+coordinated release boundary; existing modern schema-v1 meanings are unchanged.

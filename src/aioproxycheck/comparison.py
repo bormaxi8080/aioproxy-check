@@ -109,7 +109,9 @@ def compare_runs(run_directories, *, strict=False, ipv4_prefix=24, ipv6_prefix=6
         "compatibility": compatibility,
         "runs": [{"provenance": r["provenance"], "summary": r["summary"],
                   "journal_issues": r["journal_issues"], "valid_records": r["valid_records"],
-                  "observation_times": r["observation_times"]} for r in reports],
+                  "observation_times": r["observation_times"],
+                  **({"historical": r["historical"], "limitations": r["limitations"]}
+                     if "historical" in r else {})} for r in reports],
         "union": export(union), "intersection": export(intersection),
         "membership": [{"address": str(ip), "run_count": len(members[ip]), "run_ids": members[ip]}
                        for ip in sorted(union, key=lambda ip: (ip.version, int(ip)))],
