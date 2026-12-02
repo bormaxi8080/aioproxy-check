@@ -2,11 +2,9 @@
 
 import argparse
 import asyncio
-import json
-import ssl
 from pathlib import Path
 
-import aiohttp
+from .geo import GeoEnricher
 
 from .sources import add_source_arguments, load_cli_pool
 from .utils import (DEFAULT_CHECK_URL, ConfigurationError, SafeArgumentParser,
@@ -14,7 +12,6 @@ from .utils import (DEFAULT_CHECK_URL, ConfigurationError, SafeArgumentParser,
 
 PROXY_DIR = Path("proxy")
 PROXY_TYPES = ("http", "socks4", "socks5")
-GEOLOOKUP_URL = "https://ipwho.is/{ip}"
 TIMEOUT = 5
 
 
@@ -66,7 +63,7 @@ async def main():
     tasks = []
     total_oks = 0
     total_bads = 0
-    ip_location_cache = {}
+    observed_ips = set()
 
     pool = await load_cli_pool(args, legacy_directory=PROXY_DIR)
     if args.inspect_input:
@@ -90,33 +87,12 @@ async def main():
         print(f"Iteration {iteration}/{args.iterations}")
         results = await asyncio.gather(*tasks)
 
-        if args.resolve_location:
-            iteration_ips = [
-                result['message']['ip']
-                for result in results
-                if result['status']
-                and isinstance(result.get('message'), dict)
-                and 'ip' in result['message']
-                and result['message']['ip'] not in ip_location_cache
-            ]
-            if iteration_ips:
-                async with aiohttp.ClientSession() as session:
-                    location_tasks = {
-                        ip: asyncio.create_task(resolve_country_for_ip(ip, session))
-                        for ip in iteration_ips
-                    }
-                    for ip, location_task in location_tasks.items():
-                        ip_location_cache[ip] = await location_task
-
         for result in results:
             if result['status']:
                 message = result.get('message')
                 if isinstance(message, dict) and 'ip' in message:
-                    if args.resolve_location:
-                        country_code = ip_location_cache.get(message['ip'], "N/A")
-                        print(f"OK: {result['proxy']}: {message} ({country_code})")
-                    else:
-                        print(f"OK: {result['proxy']}: {message}")
+                    observed_ips.add(message['ip'])
+                    print(f"OK: {result['proxy']}: {message}")
                     oks += 1
                 else:
                     print(f"BAD: {result['proxy']}: {message}")
@@ -131,6 +107,12 @@ async def main():
         bads_percent = round(bads / len(proxy_list) * 100)
         print(f"Iteration {iteration} result: OKS: {oks}({oks_percent}%) / BADS: {bads}({bads_percent}%)")
 
+    if args.resolve_location:
+        async with GeoEnricher() as geo:
+            countries = await geo.enrich(sorted(observed_ips))
+        for ip, country in countries.items():
+            print(f"IP: {ip} ({country})")
+
     total_checks = total_oks + total_bads
     total_oks_percent = round(total_oks / total_checks * 100) if total_checks else 0
     total_bads_percent = round(total_bads / total_checks * 100) if total_checks else 0
@@ -138,26 +120,3 @@ async def main():
         f"FINAL ({args.iterations} iterations): "
         f"OKS: {total_oks}({total_oks_percent}%) / BADS: {total_bads}({total_bads_percent}%)"
     )
-
-
-async def resolve_country_for_ip(ip: str, session: aiohttp.ClientSession) -> str:
-    """Resolve IP country code via public API."""
-    try:
-        async with session.get(
-            url=GEOLOOKUP_URL.format(ip=ip),
-            ssl=get_ssl_context(),
-            timeout=TIMEOUT,
-        ) as response:
-            data = await response.json()
-    except (
-        aiohttp.ClientError,
-        asyncio.TimeoutError,
-        json.JSONDecodeError,
-        ssl.SSLError,
-    ):
-        return "N/A"
-
-    country = data.get("country_code")
-    if isinstance(country, str) and country:
-        return country.upper()
-    return "N/A"

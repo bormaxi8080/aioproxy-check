@@ -15,6 +15,7 @@ import aiohttp
 from colorama import Fore, Style, init as colorama_init
 from tqdm import tqdm
 
+from .geo import GeoCache, GeoEnricher, GeoSettings
 from .proxy_parser import load_domains, normalize_proxy, select_domains
 from .sources import add_source_arguments, load_cli_pool
 from .utils import (ConfigurationError, SafeArgumentParser, format_error, get_ssl_context,
@@ -33,7 +34,6 @@ except ImportError:
 PROXY_DIR = Path("proxy")                       # Folder with proxy lists
 PROXY_TYPES = ("http", "socks4", "socks5")
 CHECK_SERVICE_URL = "https://api.myip.com"
-GEOLOOKUP_URL = "https://ipwho.is/{ip}"
 GEO_CACHE_FILE = "geo_ip_cache.json"
 OK_PROXIES_WITH_IP_FILE = "ok_proxies_with_ip.txt"  # Working proxies with all observed IPs
 OK_PROXIES_FILE = "ok_proxies.txt"             # Working proxies only (no IPs)
@@ -172,6 +172,10 @@ def parse_args():
         default=GEO_CACHE_FILE,
         help="Path to local geolocation cache file (default: geo_ip_cache.json)",
     )
+    parser.add_argument("--geo-cache-ttl", type=float, default=30 * 86400,
+                        help="Positive cache TTL in seconds; legacy ages require refresh (default: 2592000)")
+    parser.add_argument("--geo-negative-ttl", type=float, default=60,
+                        help="Transient negative cache TTL in seconds; 0 disables (default: 60)")
     parser.add_argument(
         "--check-domains",
         metavar="N|all",
@@ -418,218 +422,6 @@ async def run_domain_checks(proxies, domains, max_concurrency: int, output_file:
     return results
 
 
-class AsyncRateLimiter:
-    """Simple async rate limiter with a global minimum interval."""
-
-    def __init__(self, rate_per_second: float):
-        self.interval = 1.0 / rate_per_second if rate_per_second > 0 else 0.0
-        self._lock = asyncio.Lock()
-        self._next_allowed = 0.0
-
-    async def wait(self):
-        """Wait until the next request slot is available."""
-        if self.interval <= 0:
-            return
-
-        loop = asyncio.get_running_loop()
-        async with self._lock:
-            now = loop.time()
-            if now < self._next_allowed:
-                await asyncio.sleep(self._next_allowed - now)
-                now = loop.time()
-            self._next_allowed = max(self._next_allowed, now) + self.interval
-
-
-def load_ip_location_cache(cache_file: Path):
-    """Load geolocation cache from disk (legacy dict JSON and append-only JSON stream)."""
-    if not cache_file.exists():
-        return {}
-
-    try:
-        content = cache_file.read_text(encoding="utf-8")
-    except OSError as error:
-        logger.warning("Failed to read geo cache %s: %s", cache_file, format_error(error))
-        return {}
-
-    content = content.strip()
-    if not content:
-        return {}
-
-    cache = {}
-    decoder = json.JSONDecoder()
-    idx = 0
-    length = len(content)
-
-    while idx < length:
-        while idx < length and content[idx].isspace():
-            idx += 1
-        if idx >= length:
-            break
-
-        try:
-            value, next_idx = decoder.raw_decode(content, idx)
-        except json.JSONDecodeError as error:
-            logger.warning("Failed to parse geo cache %s near pos %s: %s", cache_file, idx, format_error(error))
-            break
-
-        if isinstance(value, dict):
-            # Legacy format: {"ip":"country", ...}
-            # Append-only format: {"ip":"1.2.3.4","country":"US"}
-            if "ip" in value and "country" in value:
-                ip = value.get("ip")
-                country = value.get("country")
-                if isinstance(ip, str) and isinstance(country, str) and country:
-                    cache[ip] = country.upper()
-            else:
-                for ip, country in value.items():
-                    if isinstance(ip, str) and isinstance(country, str) and country:
-                        cache[ip] = country.upper()
-
-        idx = next_idx
-
-    return cache
-
-
-def append_ip_location_cache(cache_file: Path, previous_cache, current_cache):
-    """Append only new/updated geolocation entries to cache file."""
-    to_append = []
-    for ip, country in current_cache.items():
-        if not (isinstance(ip, str) and isinstance(country, str) and country and country != "N/A"):
-            continue
-        if previous_cache.get(ip) == country:
-            continue
-        to_append.append({"ip": ip, "country": country})
-
-    if not to_append:
-        return 0
-
-    try:
-        prefix = ""
-        if cache_file.exists() and cache_file.stat().st_size > 0:
-            prefix = "\n"
-        with open(cache_file, "a", encoding="utf-8") as cache_fp:
-            if prefix:
-                cache_fp.write(prefix)
-            for entry in to_append:
-                cache_fp.write(json.dumps(entry, ensure_ascii=False, sort_keys=True))
-                cache_fp.write("\n")
-        return len(to_append)
-    except OSError as error:
-        logger.warning("Failed to append geo cache %s: %s", cache_file, format_error(error))
-        return 0
-
-
-async def resolve_country_for_ip(
-    ip: str,
-    session: aiohttp.ClientSession,
-    geo_retries: int,
-    geo_retry_backoff: float,
-    rate_limiter: AsyncRateLimiter,
-) -> str:
-    """Resolve IP country code with retries and rate-limit handling."""
-    for attempt in range(geo_retries + 1):
-        try:
-            await rate_limiter.wait()
-            async with session.get(
-                url=GEOLOOKUP_URL.format(ip=ip),
-                ssl=get_ssl_context(),
-            ) as response:
-                response.raise_for_status()
-                data = await response.json()
-        except (
-            aiohttp.ClientError,
-            asyncio.TimeoutError,
-            json.JSONDecodeError,
-            ssl.SSLError,
-        ) as error:
-            if attempt < geo_retries:
-                await asyncio.sleep(geo_retry_backoff * (attempt + 1))
-                continue
-            logger.debug("Location lookup failed for %s: %s", ip, format_error(error))
-            return "N/A"
-
-        if not isinstance(data, dict):
-            logger.debug("Location lookup returned unexpected payload for %s", ip)
-            return "N/A"
-
-        country = data.get("country_code")
-        if isinstance(country, str) and country:
-            return country.upper()
-
-        message = data.get("message")
-        if isinstance(message, str) and "rate limit" in message.lower() and attempt < geo_retries:
-            await asyncio.sleep(geo_retry_backoff * (attempt + 1))
-            continue
-
-        if isinstance(message, str):
-            logger.debug("Location lookup returned no country for %s", ip)
-        return "N/A"
-
-    return "N/A"
-
-
-async def resolve_locations(
-    ips,
-    resolve_location: bool,
-    ip_location_cache,
-    geo_max_concurrency: int,
-    geo_retries: int,
-    geo_retry_backoff: float,
-    geo_rps: float,
-):
-    """Resolve locations for IPs and update cache."""
-    if not resolve_location:
-        return
-
-    unresolved_ips = [ip for ip in ips if ip not in ip_location_cache]
-    if not unresolved_ips:
-        return
-
-    if geo_rps > 0:
-        estimated_minutes = len(unresolved_ips) / geo_rps / 60
-        logger.info(
-            "Resolving geolocation for %s new IPs (rate=%.2f req/s, est ~%.1f min)",
-            len(unresolved_ips),
-            geo_rps,
-            estimated_minutes,
-        )
-    else:
-        logger.info(
-            "Resolving geolocation for %s new IPs (unthrottled mode)",
-            len(unresolved_ips),
-        )
-
-    semaphore = asyncio.Semaphore(geo_max_concurrency)
-    connector = aiohttp.TCPConnector(
-        limit=geo_max_concurrency,
-        limit_per_host=geo_max_concurrency,
-    )
-    client_timeout = aiohttp.ClientTimeout(total=TIMEOUT)
-    rate_limiter = AsyncRateLimiter(geo_rps)
-
-    async def lookup_ip(ip: str, session: aiohttp.ClientSession):
-        async with semaphore:
-            country = await resolve_country_for_ip(
-                ip,
-                session,
-                geo_retries,
-                geo_retry_backoff,
-                rate_limiter,
-            )
-            return ip, country
-
-    async with aiohttp.ClientSession(connector=connector, timeout=client_timeout) as session:
-        batch_size = max(geo_max_concurrency * 20, geo_max_concurrency)
-        with tqdm(total=len(unresolved_ips), desc="Geo lookup") as geo_progress:
-            for start in range(0, len(unresolved_ips), batch_size):
-                batch = unresolved_ips[start:start + batch_size]
-                tasks = [asyncio.create_task(lookup_ip(ip, session)) for ip in batch]
-                for task in asyncio.as_completed(tasks):
-                    ip, country = await task
-                    ip_location_cache[ip] = country
-                    geo_progress.update(1)
-
-
 async def run_iteration(
     proxy_list,
     iteration_num,
@@ -640,11 +432,6 @@ async def run_iteration(
     retries,
     retry_backoff,
     resolve_location,
-    ip_location_cache,
-    geo_max_concurrency,
-    geo_retries,
-    geo_retry_backoff,
-    geo_rps,
 ):
     """
     Run a single iteration of proxy checks.
@@ -688,30 +475,12 @@ async def run_iteration(
                     results.append(result)
                     progress.update(1)
 
-    iteration_ips = [
-        result["message"]["ip"]
-        for result in results
-        if result["status"] and isinstance(result["message"], dict) and "ip" in result["message"]
-    ]
-    await resolve_locations(
-        iteration_ips,
-        resolve_location,
-        ip_location_cache,
-        geo_max_concurrency,
-        geo_retries,
-        geo_retry_backoff,
-        geo_rps,
-    )
-
     for result in results:
         proxy = result["proxy"]
         if result["status"] and isinstance(result["message"], dict) and "ip" in result["message"]:
             ip = result["message"]["ip"]
-            country_code = ip_location_cache.get(ip, "N/A") if resolve_location else ""
-            if resolve_location:
-                logger.info("OK: %s -> IP: %s (%s)", proxy, ip, country_code)
-            else:
-                logger.info("OK: %s -> IP: %s", proxy, ip)
+            country_code = "N/A" if resolve_location else ""
+            logger.info("OK: %s -> IP: %s", proxy, ip)
             oks += 1
             # Store all observed IPs with country code (if enabled)
             if proxy not in all_ok_proxies:
@@ -748,6 +517,7 @@ async def main():
         ("iterations", 1), ("max_concurrency", 1), ("retries", 0),
         ("retry_backoff", 0), ("geo_max_concurrency", 1), ("geo_retries", 0),
         ("geo_retry_backoff", 0), ("geo_rps", 0),
+        ("geo_cache_ttl", 0), ("geo_negative_ttl", 0),
     ):
         value = getattr(args, name)
         if (isinstance(value, float) and not math.isfinite(value)) or value < minimum:
@@ -812,10 +582,6 @@ async def main():
     all_ok_proxies = {}   # {proxy: {ip1: country1, ip2: country2}}
     bad_proxy_stats = {}  # {proxy: {"fail_count": int, "last_error": str, "last_check": str}}
     geo_cache_file = Path(args.geo_cache_file)
-    ip_location_cache = load_ip_location_cache(geo_cache_file) if args.resolve_location else {}
-    initial_ip_location_cache = dict(ip_location_cache)
-    if args.resolve_location:
-        logger.info("Loaded %s geo cache entries.", len(ip_location_cache))
 
     # Multiple iterations
     for i in range(1, args.iterations + 1):
@@ -829,22 +595,25 @@ async def main():
             args.retries,
             args.retry_backoff,
             args.resolve_location,
-            ip_location_cache,
-            args.geo_max_concurrency,
-            args.geo_retries,
-            args.geo_retry_backoff,
-            args.geo_rps,
         )
         total_oks += oks
         total_bads += bads
 
+    # Enrichment starts only after every proxy iteration has finished. Its
+    # failures and latency cannot change proxy success or sampling cadence.
     if args.resolve_location:
-        appended_entries = append_ip_location_cache(
-            geo_cache_file,
-            initial_ip_location_cache,
-            ip_location_cache,
-        )
-        logger.info("Appended %s geo cache entries to %s", appended_entries, geo_cache_file)
+        cache = GeoCache.load(geo_cache_file)
+        settings = GeoSettings(concurrency=args.geo_max_concurrency, rps=args.geo_rps,
+                               retries=args.geo_retries, retry_backoff=args.geo_retry_backoff,
+                               ttl_seconds=args.geo_cache_ttl,
+                               negative_ttl_seconds=args.geo_negative_ttl)
+        async with GeoEnricher(cache, settings) as geo:
+            countries = await geo.enrich(ip for ips in all_ok_proxies.values() for ip in ips)
+            for ips in all_ok_proxies.values():
+                for ip in ips:
+                    ips[ip] = countries.get(ip, "N/A")
+            logger.info("Geo enrichment: lookup_failures=%s, cache_issues=%s, cache_write_failures=%s",
+                        geo.errors, len(cache.issues), geo.cache_write_failures)
 
     # ---- Write GOOD proxies to two files ----
     # 1) Proxies WITH all observed IPs
