@@ -997,3 +997,7 @@ recorded fingerprints and unknown metadata. Originals and imported real address
 artifacts stay private and outside Git. Public tests use only the synthetic
 fixture under `tests/fixtures/`; temporary private paths are never a runtime or
 CI requirement. Application 0.5.0 includes this importer; existing modern schema-v1 meanings are unchanged.
+
+## Rights and reuse
+
+The software is distributed under the [MIT License](LICENSE). Keep the copyright and permission notices with redistributed copies.
