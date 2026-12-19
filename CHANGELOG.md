@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-16 · Verify CLI, loopback acceptance and graph lookup from the assigned agent.
+
 - AP-15 · Add a persistent project-specific environment and offline smoke command.
 
 - AP-15 · Track the stabilization plan and deferred live validation.
