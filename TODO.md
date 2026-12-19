@@ -10,7 +10,7 @@ The original AP-01 through AP-14 implementation is complete.
 - [x] AP-17 — Align the project configuration and task map with euvds.
 - [x] AP-18 — Reconcile duplicate imports without deleting history.
 - [x] AP-19 — Repeat QA and reconcile the failed Mac checkout checks.
-- [ ] AP-20 — Refresh backlog state and operator documentation.
+- [x] AP-20 — Refresh backlog state and operator documentation.
 - [ ] AP-21 — Publish the validated patch with a Git tag and GitHub Release.
 
 ## Deferred

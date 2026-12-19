@@ -930,7 +930,7 @@ See [project instructions](AGENTS.md), [contributing](CONTRIBUTING.md),
 [versioning](VERSIONING.md), [changelog](CHANGELOG.md),
 [implementation plan](docs/implementation-plan.md),
 [task specification](docs/backlog.json), and [Paperclip operations](docs/paperclip.md).
-The roadmap is planned work; its presence does not imply those features are implemented.
+See [TODO](TODO.md) for current work and [euvds acceptance](docs/euvds-acceptance.md) for verified results.
 
 ## Importing historical curl journals
 

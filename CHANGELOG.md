@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-20 · Track current task states and check task identities, prerequisites and TODO in CI.
+
 - AP-19 · Verify Mac checkout parity and distinguish earlier operator acceptance from PR approval.
 
 - AP-18 · Keep the complete import visible and retain recoverable preliminary records.
