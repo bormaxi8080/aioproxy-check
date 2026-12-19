@@ -14,3 +14,16 @@ and rtk were unavailable. The agent reported that bwrap could not create a
 namespace and that commands ran outside its sandbox. This verifies function
 only. Do not infer isolation or use this run to authorize untrusted code.
 Repeat on the merged revision with sh scripts/paperclip.sh smoke.
+
+## Mac checkout · AIO-49
+
+QA recorded AIO_AP19_OK on Darwin arm64 in run
+`82621608-0c8d-4b19-9f56-d186eeb7842b`. The fresh runner matched the main
+SHA above with one worktree, 80 tracked files, clean staged and unstaged
+diffs and zero non-ignored untracked files. QA checked the configured origin
+and the requested revision. The operator independently checked GitHub main.
+
+AIO-22 initially failed the clean-tree criterion. AIO-27 recorded a blocked
+agent check followed by operator acceptance of six service worktrees (456
+files). Those trees were absent from the new checkout. This audit covers
+the current checkout only. It does not approve a PR or test application code.

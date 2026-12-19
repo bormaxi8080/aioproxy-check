@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-19 · Verify Mac checkout parity and distinguish earlier operator acceptance from PR approval.
+
 - AP-18 · Keep the complete import visible and retain recoverable preliminary records.
 
 - AP-17 · Replace the local registration with the verified server task map (schema 2).
