@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-18 · Keep the complete import visible and retain recoverable preliminary records.
+
 - AP-17 · Replace the local registration with the verified server task map (schema 2).
 
 - AP-16 · Verify CLI, loopback acceptance and graph lookup from the assigned agent.
