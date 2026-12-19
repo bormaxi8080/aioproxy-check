@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-15 · Add a persistent project-specific environment and offline smoke command.
+
 - AP-15 · Track the stabilization plan and deferred live validation.
 
 - Check license notices, media and dependency files in CI. See the [rights review procedure](.github/RIGHTS_REVIEW.md).

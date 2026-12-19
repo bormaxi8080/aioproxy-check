@@ -5,7 +5,7 @@ The original AP-01 through AP-14 implementation is complete.
 
 ## 0.5.1 · Paperclip on euvds
 
-- [ ] AP-15 — Provision a locked Python environment for the euvds Paperclip workspace.
+- [x] AP-15 — Provision a locked Python environment for the euvds Paperclip workspace.
 - [ ] AP-16 — Verify a fresh agent run against an exact Git revision.
 - [ ] AP-17 — Align the project configuration and task map with euvds.
 - [ ] AP-18 — Reconcile duplicate imports without deleting history.
