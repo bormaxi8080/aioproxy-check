@@ -6,6 +6,11 @@ Earlier tasks retained baseline 0.1.0 under Unreleased. Intermediate milestone
 versions were never published; the dated changelog records local readiness.
 See `docs/release-readiness.md`; no tag or publication is implied.
 
+0.5.1 is a compatible deployment patch. Publish the annotated tag and GitHub
+Release only against the reviewed, merged revision after successful CI.
+Record the release URL and SHA on AIO-51. Release publication is external to
+the source tree. An unchecked AP-21 in the tagged snapshot is intentional.
+
 Use Semantic Versioning. Patch versions fix compatible behavior. Minor versions
 add user-visible capabilities; before 1.0, a documented breaking contract change
 also requires a minor version and migration notes. After 1.0, incompatible public
