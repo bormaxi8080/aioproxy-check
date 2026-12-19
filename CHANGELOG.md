@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AP-17 · Replace the local registration with the verified server task map (schema 2).
+
 - AP-16 · Verify CLI, loopback acceptance and graph lookup from the assigned agent.
 
 - AP-15 · Add a persistent project-specific environment and offline smoke command.

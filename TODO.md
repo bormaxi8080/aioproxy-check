@@ -7,7 +7,7 @@ The original AP-01 through AP-14 implementation is complete.
 
 - [x] AP-15 — Provision a locked Python environment for the euvds Paperclip workspace.
 - [x] AP-16 — Verify a fresh agent run against an exact Git revision.
-- [ ] AP-17 — Align the project configuration and task map with euvds.
+- [x] AP-17 — Align the project configuration and task map with euvds.
 - [ ] AP-18 — Reconcile duplicate imports without deleting history.
 - [ ] AP-19 — Repeat QA and reconcile the failed Mac checkout checks.
 - [ ] AP-20 — Refresh backlog state and operator documentation.
