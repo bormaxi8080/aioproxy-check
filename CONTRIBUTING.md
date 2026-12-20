@@ -26,8 +26,8 @@ another confirmation after that permission was granted. A request to implement
 locally does not itself authorize push, merge, tagging or publication. Never
 force-push, rewrite shared history or change repository permissions implicitly.
 PR descriptions state the trigger/problem, resulting behavior, validation and
-material limits. Use the PR template. Branch protection is an operator setting;
-documentation alone does not claim it is configured in GitHub.
+material limits. Use the PR template. For authorized delivery push local HEAD to a remote PR ref. Protected main
+requires independent approval and the three offline CI checks. See docs/paperclip.md.
 
 ## Validation
 
@@ -42,8 +42,7 @@ Tests must be offline by default. Add meaningful boundary/behavior tests for
 parser, transport, accounting, journal recovery, scheduling and exact set
 operations. Use local stand-ins, synthetic addresses and virtual time. Do not
 turn the real proxy pool or temporary historical log paths into a CI dependency.
-The legacy test data predates this policy; AP-01 replaces credential-like
-fixtures. Do not copy their values into new files, issues or comments.
+Keep private inputs out of fixtures, issues and comments.
 
 For runnable changes update the relevant tests and user documentation. Record
 user-visible changes under `CHANGELOG.md` Unreleased. Follow `VERSIONING.md`

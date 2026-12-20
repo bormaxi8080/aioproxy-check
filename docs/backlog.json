@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "project": "aioproxy-check",
-  "state": "planned",
-  "source_version": "0.1.0",
+  "state": "active",
+  "source_version": "0.5.1",
   "created_on": "2026-12-02",
   "execution_policy": "Assigned backlog is planning only. Activate bounded issues by moving them to todo; respect real dependencies.",
   "tasks": [
@@ -32,7 +32,8 @@
         "Confirm no real credentials appear in new fixtures or test output."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-02",
@@ -62,7 +63,8 @@
         "Offline credential-redaction and exit-code contract tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-03",
@@ -94,7 +96,8 @@
         "Model serialization/validation and legacy CLI compatibility tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-04",
@@ -125,7 +128,8 @@
         "Retry accounting, no-fallback, DNS routing and response-size tests; no public probes in CI."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-05",
@@ -157,7 +161,8 @@
         "Synthetic secret scanning of all produced artifacts."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-06",
@@ -188,7 +193,8 @@
         "Mocked source-change and download-failure tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-07",
@@ -220,7 +226,8 @@
         "Budget, fairness, full-sweep and endpoint-strategy tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-08",
@@ -249,7 +256,8 @@
         "Crash-point, signal/cancel, tail-recovery and budget-reconciliation tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-09",
@@ -279,7 +287,8 @@
         "Set-equivalence, boundary, disjoint-range, mixed-family and canonicalization tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-10",
@@ -308,7 +317,8 @@
         "Synthetic two/three/N-run set identities, incompatibility and interrupted-run tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-11",
@@ -339,7 +349,8 @@
         "Synthetic importer tests and a separately authorized offline acceptance using private local journals."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-12",
@@ -368,7 +379,8 @@
         "Mocked rate-limit, shared-IP, TTL, negative-cache and migration tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-13",
@@ -398,7 +410,8 @@
         "Local/mock endpoint status, URL normalization, streaming-memory and interruption tests."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
     },
     {
       "key": "AP-14",
@@ -433,7 +446,112 @@
         "Document actual supported interpreter/dependency versions; do not silently refresh unrelated dependencies."
       ],
       "owner": "aioproxy-codex",
-      "initial_status": "backlog"
+      "initial_status": "backlog",
+      "state": "done"
+    },
+    {
+      "key": "AP-15",
+      "title": "Provision a locked Python environment for the euvds Paperclip workspace",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-14"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Install from uv.lock outside the checkout and run CLI help and offline acceptance as the worker."
+      ]
+    },
+    {
+      "key": "AP-16",
+      "title": "Verify a fresh agent run against an exact Git revision",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-15"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Record the assigned agent's SHA, instruction checks, graph coverage, offline results and run ID."
+      ]
+    },
+    {
+      "key": "AP-17",
+      "title": "Align the project configuration and task map with euvds",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-15"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Verify live company, project, workspace, agent and issue identities against the registration."
+      ]
+    },
+    {
+      "key": "AP-18",
+      "title": "Reconcile duplicate imports without deleting history",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-17"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Keep the full import visible, retain the summaries and verify comments and dependency links."
+      ]
+    },
+    {
+      "key": "AP-19",
+      "title": "Repeat QA and reconcile the failed Mac checkout checks",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-16"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Check Mac tracked files, worktree provenance and a clean current main against GitHub."
+      ]
+    },
+    {
+      "key": "AP-20",
+      "title": "Refresh backlog state and operator documentation",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-17",
+        "AP-18",
+        "AP-19"
+      ],
+      "state": "done",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Check one-to-one task mapping, TODO state and the dependency graph offline."
+      ]
+    },
+    {
+      "key": "AP-21",
+      "title": "Publish the validated patch with a Git tag and GitHub Release",
+      "target_version": "0.5.1",
+      "depends_on": [
+        "AP-20"
+      ],
+      "state": "awaiting_release",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Verify the merged SHA, required CI, signed-off review, matching metadata, v0.5.1 tag and release."
+      ]
+    },
+    {
+      "key": "AP-22",
+      "title": "Run a controlled live proxy test only after separate approval of pool and budgets",
+      "target_version": null,
+      "depends_on": [],
+      "state": "deferred",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Obtain separate authorization with an explicit pool, request limit and time budget before scheduling."
+      ]
     }
   ]
 }

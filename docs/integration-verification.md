@@ -1,5 +1,7 @@
 # Integration verification — 2026-12-02
 
+Historical Mac record. See [current operations](paperclip.md) for euvds.
+
 ## Scope and registration
 
 This records observed setup checks, not delivery of planned checker features.

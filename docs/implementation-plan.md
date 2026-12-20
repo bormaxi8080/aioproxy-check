@@ -1,12 +1,12 @@
 # aioproxy-check implementation plan
 
-Status: planned. Prepared on 2026-12-02; baseline application version: 0.1.0.
-The current bootstrap delivers governance, Codebase verification, dedicated
-Paperclip registration and task creation. It does not implement this roadmap.
-`docs/backlog.json` is the canonical machine-readable task specification. The
-sections below render its task scope and acceptance criteria for review.
+The 2026-12-02 plan below describes the original 0.1.0 baseline.
+AP-01 through AP-14 were delivered in 0.5.0. For current progress see
+[TODO](../TODO.md), [task specifications](backlog.json) and the
+[server issue map](paperclip-tasks.md). AP-15 through AP-21 cover euvds
+stabilization and release. AP-22 remains deferred pending a separate decision.
 
-## Current baseline and problem
+## Original baseline and problem
 
 The existing checker normalizes mixed inputs, uses aiohttp/aiohttp-socks,
 limits concurrency, retries and aggregates egress IPs. Main execution mixes

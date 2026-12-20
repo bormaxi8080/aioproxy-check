@@ -38,13 +38,9 @@ branches/worktrees or return to the historical feature branch. If another branch
 is unexpectedly active, stop writes and report it rather than switching or
 discarding changes. This rule supersedes earlier focused-branch guidance.
 
-Paperclip's dedicated Codex agent selects `--profile aioproxy-project`. The
-ignored profile under `.local/paperclip/codex/` extends the workspace sandbox
-with an exact write grant for this checkout's `.git`; `.git/config`,
-`.git/hooks` and default protected instructions/configuration remain read-only.
-Sandbox bypass remains disabled. Do not extend the grant to other repositories
-or Git directories; a different execution workspace requires operator setup.
-Remote delivery and the other restricted actions above keep their own scope.
+On euvds use docs/paperclip.md and the injected execution workspace.
+The local Mac Git profile does not provision the server. Protected main
+requires a PR, independent approval and CI. Do not bypass those controls.
 
 ## Discovery and checks
 
@@ -57,9 +53,8 @@ Ignored proxy data, credentials, caches and environments must stay unindexed.
 
 Prefix shell commands with `rtk`; use `rtk proxy <command>` when needed.
 Run targeted offline checks; use `PYTHONDONTWRITEBYTECODE=1` for read-only tests.
-Current baseline: `.venv/bin/python -B -m unittest discover -s tests`.
-Do not import `check_proxies.py` or invoke its help during a read-only audit
-until AP-02 has removed its import-time log truncation. Inspect it as source.
+On euvds use sh scripts/paperclip.sh smoke or test after setup.
+For local checks use the locked environment and scripts/offline_suite.py.
 
 ## Measurement contracts
 

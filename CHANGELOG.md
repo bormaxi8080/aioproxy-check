@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.5.1 — 2026-12-19
+
+### Fixed
+
+- AP-21 · Align package, lockfile and README versions for the server patch.
+- AP-20 · Track current task states and check task identities, prerequisites and TODO in CI.
+- AP-19 · Verify Mac checkout parity and distinguish earlier operator acceptance from PR approval.
+- AP-18 · Keep the complete import visible and retain recoverable preliminary records.
+- AP-17 · Replace the local registration with the verified server task map (schema 2).
+- AP-16 · Verify CLI, loopback acceptance and graph lookup from the assigned agent.
+- AP-15 · Add a persistent project-specific environment and offline smoke command.
+- AP-15 · Track the stabilization plan and deferred live validation.
 - Check license notices, media and dependency files in CI. See the [rights review procedure](.github/RIGHTS_REVIEW.md).
 
 ## 0.5.0 — 2026-12-03
