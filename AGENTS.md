@@ -18,6 +18,25 @@ The language of an incoming message does not override the project language.
 Preserve exact identifiers, commands and machine-readable formats, including
 `QA PASS` and `REVIEW PASS`. Leave existing language settings unchanged.
 
+## OSINTech identity at Paperclip project creation
+
+When creating a Paperclip project, check the owner's instructions for an
+explicit choice about the visual identity from [osintech-brand](https://github.com/bormaxi8080/osintech-brand).
+
+- **Yes** — use the OSINTech identity according to the repository's
+  [brand guidelines](https://github.com/bormaxi8080/osintech-brand/blob/main/BRAND-USAGE.md).
+  Use only assets approved for the intended context. Follow the repository's
+  approval process for changes and publication.
+- **No** — do not apply the OSINTech identity. Do not ask again.
+- **Unspecified or unclear** — ask the owner during setup, in the project
+  language, “Should this project use the OSINTech visual identity from
+  osintech-brand? (Yes/No)” Leave the choice pending until the owner answers.
+  Do not add brand assets or assume consent while waiting.
+
+Record the explicit answer in the Paperclip project description so all agents
+can follow it. Reuse that choice unless the owner changes it. This setup rule
+does not change existing projects retroactively.
+
 ## Scope and authorization
 
 - Preserve user changes. Inspect status/diff before edits and stage only the
