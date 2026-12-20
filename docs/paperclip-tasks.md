@@ -29,6 +29,7 @@ The import starts at AIO-28 (historical verification). AIO-46 verifies euvds.
 | AP-20 | AIO-50 |
 | AP-21 | AIO-51 |
 | AP-22 | AIO-52 |
+| AP-23 | AIO-53 |
 
 ## Import reconciliation · 2026-12-19
 

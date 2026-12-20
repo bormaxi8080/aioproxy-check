@@ -11,7 +11,13 @@ The original AP-01 through AP-14 implementation is complete.
 - [x] AP-18 — Reconcile duplicate imports without deleting history.
 - [x] AP-19 — Repeat QA and reconcile the failed Mac checkout checks.
 - [x] AP-20 — Refresh backlog state and operator documentation.
-- [ ] AP-21 — Publish the validated patch with a Git tag and GitHub Release.
+- [x] AP-21 — Publish the validated patch with a Git tag and GitHub Release.
+
+[Release v0.5.1](https://github.com/bormaxi8080/aioproxy-check/releases/tag/v0.5.1) was published on 2026-12-20.
+
+## Backlog
+
+- [ ] AP-23 — Restore protected PR acceptance for the SSH reviewer (AIO-53). Verify the reviewer identity and exact SHA on the server without forwarding long-lived credentials.
 
 ## Deferred
 
