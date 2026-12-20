@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation
+
+- AP-23 · Separate SSH review receipts and operator acceptance. Record the QA timeout.
+
+- Record the v0.5.1 publication in AP-21 and track the SSH reviewer gateway issue in AP-23.
+
 ## 0.5.1 — 2026-12-19
 
 ### Fixed

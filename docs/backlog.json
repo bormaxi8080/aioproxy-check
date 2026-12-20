@@ -536,7 +536,7 @@
       "depends_on": [
         "AP-20"
       ],
-      "state": "awaiting_release",
+      "state": "done",
       "tracked_in_todo": true,
       "acceptance": [
         "Verify the merged SHA, required CI, signed-off review, matching metadata, v0.5.1 tag and release."
@@ -551,6 +551,19 @@
       "tracked_in_todo": true,
       "acceptance": [
         "Obtain separate authorization with an explicit pool, request limit and time budget before scheduling."
+      ]
+    },
+    {
+      "key": "AP-23",
+      "title": "Restore protected PR acceptance for the SSH reviewer",
+      "target_version": null,
+      "depends_on": [],
+      "state": "backlog",
+      "tracked_in_todo": true,
+      "acceptance": [
+        "Authenticate the assigned reviewer through a server-side handoff. Keep sandboxing enabled and long-lived credentials off the remote runner.",
+        "Verify the project, issue, PR, head SHA, latest QA receipt, independent approval and required CI. Reject stale, conflicting or cross-project requests.",
+        "Test timeouts and idempotent retries. Record the gateway receipt and resulting SHA on a separately authorized PR."
       ]
     }
   ]
