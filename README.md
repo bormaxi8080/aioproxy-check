@@ -2,7 +2,7 @@
 
 Async proxy list checker for HTTP, SOCKS4, and SOCKS5 proxies.
 
-Current package version: `0.5.1`.
+Current package version: `0.5.2`.
 
 The installed checker is `aioproxy`; `check_proxies.py` is a compatibility wrapper. It normalizes mixed proxy list formats, checks proxy egress IPs asynchronously, optionally resolves country codes, stores reusable geolocation cache, and can run extra domain availability checks through working proxies.
 

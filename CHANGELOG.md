@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.2 — 2026-12-20
+
 ### Fixed
 
 - Check peak memory when three domain workers are ready. Slow runner setup
