@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Check peak memory when three domain workers are ready. Slow runner setup
+  no longer consumes a five-second timeout. The 10 million pairs and strict
+  5,000,000-byte peak limit are unchanged.
+
 ### Documentation
 
 - Record the owner’s OSINTech identity choice at Paperclip project creation.

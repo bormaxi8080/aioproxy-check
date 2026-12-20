@@ -5,7 +5,6 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 import tempfile
-import tracemalloc
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +12,7 @@ from aioproxycheck.domains import (DomainCriteria, DomainSelection, DomainTransp
                                   normalize_target, run_domain_checks, select_targets)
 from aioproxycheck.transport import TransportSettings
 import test_transport as wire
+from worker_memory import check_worker_peak
 
 FakeProxy = wire.FakeProxy
 
@@ -129,27 +129,17 @@ class DomainTests(unittest.IsolatedAsyncioTestCase):
     async def test_cartesian_product_memory_is_bounded(self):
         # Ten million pairs; a preallocated product exceeds the memory bound.
         selection = DomainSelection(tuple('http://target.example' for _ in range(1000)), 7, 'all')
-        admitted = []
-        entered = asyncio.Event()
-        async def slow(transport, target, criteria):
-            admitted.append(target)
-            if len(admitted) == 3:
-                entered.set()
-            await asyncio.Event().wait()
-        with tempfile.TemporaryDirectory() as tmp, patch.object(DomainTransport, 'diagnose', slow):
-            tracemalloc.start()
-            task = asyncio.create_task(run_domain_checks(
-                ('http://proxy.example:8080' for _ in range(10000)), (), 3,
-                Path(tmp) / 'domain.jsonl', selection=selection))
-            try:
-                await asyncio.wait_for(entered.wait(), 5)
-                _, peak = tracemalloc.get_traced_memory()
-                self.assertLess(peak, 5_000_000)
-                self.assertEqual(len(admitted), 3)
-            finally:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
-                tracemalloc.stop()
+        async def start(checkpoint):
+            async def slow(transport, target, criteria):
+                await checkpoint()
+
+            with patch.object(DomainTransport, 'diagnose', slow):
+                await run_domain_checks(
+                    ('http://proxy.example:8080' for _ in range(10000)), (), 3,
+                    Path(tmp) / 'domain.jsonl', selection=selection)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            await check_worker_peak(start)
 
     async def test_completed_summary_reconciles_without_egress_observations(self):
         with tempfile.TemporaryDirectory() as tmp:
