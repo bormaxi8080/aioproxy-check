@@ -3,8 +3,20 @@
 These rules apply to this repository only. Read `CONTRIBUTING.md`,
 `VERSIONING.md` and the relevant sections of `docs/implementation-plan.md`.
 `docs/backlog.json` is the canonical task specification; Paperclip mirrors its
-task keys and dependency graph. Documentation and code comments are in English.
-Respond to the requesting user in their language.
+task keys and dependency graph.
+
+## Working language for all agents
+
+Every agent, regardless of role, must use the project language explicitly set
+during Paperclip installation or deployment. If no language was specified,
+use English (EN). For example, a project deployed with Russian (RU) uses Russian.
+
+Use that language for all work, including operational documentation, code
+comments, task descriptions, status updates, handoffs, reports, replies,
+Git commit subjects and bodies, and GitHub issues, pull requests and reviews.
+The language of an incoming message does not override the project language.
+Preserve exact identifiers, commands and machine-readable formats, including
+`QA PASS` and `REVIEW PASS`. Leave existing language settings unchanged.
 
 ## Scope and authorization
 
