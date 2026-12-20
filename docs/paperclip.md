@@ -45,7 +45,16 @@ errors. Record blocked and wait for a verified repair before retrying.
 QA has a 360 second execution budget. Never forward bridge credentials.
 
 An operator checks `pilot-accept aioproxy-check AIO-ID N SHA40` on euvds.
-Only an explicitly authorized squash uses --merge. The historical PR #3
-was rechecked read-only. A new live acceptance remains pending. After merge,
+Only an explicitly authorized squash uses --merge. With euvds-ops 0.10.0
+this also completes the task after verifying the merged PR, exact head, commit
+on main, independent approval, CI and current QA and reviewer receipts.
+The operator service uses a company-specific tasks.complete key and claimEpoch.
+Keep sandboxing enabled and all service credentials off the runner.
+
+If GitHub merged but completion failed, resolve the cause and repeat the same
+command with --finish instead of --merge. It has read-only GitHub access.
+Confirm status done in Paperclip. A replay returns already_completed without
+another comment. Stop on changed evidence or an active task.
+AIO-53 was completed this way after PR #4 (main 97c0cbc). After merge,
 fast-forward clean workspaces, reinstall and repeat acceptance on the merged SHA.
 Keep credentials, caches and run logs outside Git.

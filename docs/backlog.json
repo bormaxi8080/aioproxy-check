@@ -558,7 +558,7 @@
       "title": "Restore protected PR acceptance for the SSH reviewer",
       "target_version": null,
       "depends_on": [],
-      "state": "backlog",
+      "state": "done",
       "tracked_in_todo": true,
       "acceptance": [
         "Authenticate the assigned reviewer through a server-side handoff. Keep sandboxing enabled and long-lived credentials off the remote runner.",
