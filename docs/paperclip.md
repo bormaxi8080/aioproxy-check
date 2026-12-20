@@ -35,6 +35,17 @@ No live measurement is authorized by setup or verification.
 Use [the issue map](paperclip-tasks.md) and verify current blockers in Paperclip.
 Link the full issue URL in the PR. QA records the PR number and exact head SHA.
 Require independent GitHub approval and all required checks on that revision.
-The project reviewer uses the configured gateway for squash. After merge,
+The SSH reviewer and QA use the Paperclip bridge only. End with separate
+single-line comments `REVIEW PASS · PR #N · SHA SHA40` and
+`QA PASS · PR #N · SHA SHA40` respectively. Replace N and SHA40 with
+the decimal PR number and full lowercase head hash. Later comments from either
+role invalidate its verdict. Leave the issue in_review with pr-acceptance=ready
+and both pr-runtime=N:SHA40 and pr-reviewed-head=N:SHA40. Stop on sandbox, authentication or workspace
+errors. Record blocked and wait for a verified repair before retrying.
+QA has a 360 second execution budget. Never forward bridge credentials.
+
+An operator checks `pilot-accept aioproxy-check AIO-ID N SHA40` on euvds.
+Only an explicitly authorized squash uses --merge. The historical PR #3
+was rechecked read-only. A new live acceptance remains pending. After merge,
 fast-forward clean workspaces, reinstall and repeat acceptance on the merged SHA.
 Keep credentials, caches and run logs outside Git.
