@@ -4,6 +4,9 @@
 
 ### Documentation
 
+- All agents use the Paperclip deployment language for work, documentation,
+  replies and GitHub contributions. English (EN) is the default.
+
 - AP-23 · Record verified PR #4 completion and the server recovery procedure for AIO-53.
 
 - AP-23 · Separate SSH review receipts and operator acceptance. Record the QA timeout.
