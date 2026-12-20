@@ -4,6 +4,9 @@
 
 ### Documentation
 
+- Record the owner’s OSINTech identity choice at Paperclip project creation.
+  Ask when no explicit choice is provided.
+
 - All agents use the Paperclip deployment language for work, documentation,
   replies and GitHub contributions. English (EN) is the default.
 

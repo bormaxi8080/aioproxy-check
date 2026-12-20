@@ -1,5 +1,8 @@
 # Paperclip on euvds
 
+When creating a Paperclip project, [check the owner's OSINTech identity choice](../AGENTS.md#osintech-identity-at-paperclip-project-creation).
+Ask if the choice is missing or unclear, then record the answer in the project description.
+
 Use the active AIO company and project from [connection.json](../.agents/paperclip/connection.json).
 The API URL is server loopback. Remote agents use the injected PAPERCLIP_API_URL
 and runtime identity. Never send tokens to an inferred host. Verify company,
